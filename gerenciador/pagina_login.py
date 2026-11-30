@@ -113,8 +113,9 @@ class LoginWindow(QWidget):
             QMessageBox.warning(self, "Aviso", "Digite sua senha.")
             return
 
-        if SecurityManager.descriptografar_banco(senha):
-            self.fn_login_sucesso(senha, None)
+        dados_db = SecurityManager.descriptografar_em_memoria(senha)
+        if dados_db is not None:
+            self.fn_login_sucesso(senha, None, None, dados_db)
         else:
             QMessageBox.critical(self, "Erro", "Senha incorreta ou banco corrompido.")
 
@@ -147,9 +148,6 @@ class LoginWindow(QWidget):
             QMessageBox.critical(self, "Erro", "Falha ao conectar com a Brapi para validar o token.")
             return
 
-        # Tudo certo, cria o banco criptografado
-        SecurityManager.criar_banco_seguro(senha)
-        
-        # Descriptografa pra abrir e passar o controle
-        SecurityManager.descriptografar_banco(senha)
-        self.fn_login_sucesso(senha, token, nome)
+        # Cria o banco criptografado e obtém os bytes em memória
+        dados_db = SecurityManager.criar_banco_seguro(senha)
+        self.fn_login_sucesso(senha, token, nome, dados_db)

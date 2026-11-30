@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
 from PyQt6.QtGui import QDesktopServices
 import qtawesome as qta
 
-VERSAO_ATUAL = "0.2.0"
+VERSAO_ATUAL = "0.3.0"
 REPO_GITHUB = "LunyErlon/deven_wealth"
 URL_RELEASES_API = f"https://api.github.com/repos/{REPO_GITHUB}/releases/latest"
 

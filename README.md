@@ -37,8 +37,10 @@ O **Deven Wealth** é uma aplicação desktop desenvolvida em Python e PyQt6 com
 - **Gráfico Bola de Neve:** Visualização do histórico acumulado de proventos e renda passiva.
 
 ### 6. 🔐 Segurança e Criptografia
-- **Cofre Criptografado (AES-256 via PBKDF2/Fernet):** Seus dados são salvos em formato encriptado com sua senha-mestra.
-- **Autenticação Segura:** Verificação contra senhas padrão e hashes protegidos com Salt aleatório.
+- **Zero-Disk-Footprint (SQLite 100% In-Memory):** Enquanto a aplicação está em execução, o banco de dados descriptografado reside exclusivamente na memória RAM, sem gerar arquivos temporários no disco rígido.
+- **Persistência Atômica Contínua:** Toda inserção ou alteração de dados aciona automaticamente a serialização em memória e a gravação atômica criptografada no cofre `deven_wealth.db.enc`, garantindo zero perda de dados e zero exposição mesmo em quedas de energia ou finalização forçada do processo.
+- **Higienização Forense de Inicialização (*Secure Shred*):** Sobrescrita segura (zero-fill + ruído criptográfico) de eventuais arquivos residuais deixados no disco antes de sua exclusão, impedindo recuperação por ferramentas forenses em SSDs/HDDs.
+- **Cofre Criptografado (AES-256 via PBKDF2/Fernet):** Seus dados são salvos em formato encriptado com sua senha-mestra derivada com 480.000 iterações de SHA-256 e Salt aleatório.
 - **Exportação Multiformato:** Exportação segura em `.xlsx` (com 3 abas: "Minha Carteira", "Contas Pessoais" e "Renda Passiva") e backup cifrado `.dwb`.
 
 ### 7. 🚀 Notificações de Atualização (Auto-Update Checker)

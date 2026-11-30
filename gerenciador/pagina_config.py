@@ -500,21 +500,10 @@ class PaginaConfig(QWidget):
         if not caminho: return
         
         from security_manager import SecurityManager
-        import os
-        from cryptography.fernet import Fernet
         
         try:
-            with open(SecurityManager.DB_PATH, 'rb') as f:
-                dados = f.read()
-                
-            salt = os.urandom(16)
-            chave = SecurityManager._derivar_chave(self.senha_mestra, salt)
-            f_fernet = Fernet(chave)
-            dados_criptografados = f_fernet.encrypt(dados)
-            
-            with open(caminho, 'wb') as f_enc:
-                f_enc.write(salt + dados_criptografados)
-                
+            dados = self.db.exportar_bytes()
+            SecurityManager.criptografar_bytes(dados, self.senha_mestra, caminho_destino=caminho)
             QMessageBox.information(self, "Sucesso", "Banco de dados exportado e criptografado com sucesso!")
         except Exception as e:
             QMessageBox.critical(self, "Erro", f"Falha na exportação: {e}")
@@ -528,31 +517,22 @@ class PaginaConfig(QWidget):
         if not ok or not senha_backup: return
         
         from security_manager import SecurityManager
-        import os
-        from cryptography.fernet import Fernet, InvalidToken
         import sys
         
         try:
-            with open(caminho, 'rb') as f_enc:
-                conteudo = f_enc.read()
+            dados_descriptografados = SecurityManager.descriptografar_em_memoria(senha_backup, caminho_enc=caminho)
+            if dados_descriptografados is None:
+                QMessageBox.critical(self, "Erro", "Senha incorreta ou arquivo de backup corrompido.")
+                return
                 
-            salt = conteudo[:16]
-            dados_criptografados = conteudo[16:]
+            # Carrega diretamente na memória RAM
+            self.db.carregar_bytes(dados_descriptografados)
+            # Persiste de volta no cofre criptografado com a senha atual
+            self.db.persistir()
             
-            chave = SecurityManager._derivar_chave(senha_backup, salt)
-            f_fernet = Fernet(chave)
-            
-            dados_descriptografados = f_fernet.decrypt(dados_criptografados)
-            
-            # Escreve por cima do banco atual
-            with open(SecurityManager.DB_PATH, 'wb') as f_db:
-                f_db.write(dados_descriptografados)
-                
             QMessageBox.information(self, "Importação Concluída", "Banco de dados restaurado com sucesso!\\nO aplicativo será encerrado para aplicar as mudanças.")
             sys.exit(0)
             
-        except InvalidToken:
-            QMessageBox.critical(self, "Erro", "Senha incorreta ou arquivo de backup corrompido.")
         except Exception as e:
             QMessageBox.critical(self, "Erro", f"Falha na importação: {e}")
 

@@ -29,14 +29,28 @@ def obter_diretorio_base():
     return os.path.dirname(os.path.abspath(__file__))
 
 class DevenWealthWindow(QMainWindow):
-    def __init__(self, senha_mestra, token_brapi=None, nome_usuario=None):
+    def __init__(self, senha_mestra, token_brapi=None, nome_usuario=None, dados_db=None):
         super().__init__()
         self.senha_mestra = senha_mestra
 
         # INICIAMOS O MOTOR
         self.api = MarketAPI(token_brapi="")
-        self.db = DBManager()
+        
+        # Inicializa o DBManager 100% In-Memory com persistência atômica cifrada automática
+        self.db = DBManager(
+            fn_persistir=lambda dados: SecurityManager.criptografar_bytes(dados, self.senha_mestra)
+        )
+        if dados_db:
+            self.db.carregar_bytes(dados_db)
+
         self.inicializar_banco_dados()
+        
+        # Higieniza preventivamente qualquer arquivo residual que tenha ficado em disco
+        SecurityManager.sanitizar_banco_residual(self.senha_mestra)
+        
+        # Registro defensivo no atexit para garantir persistência em encerramento do interpretador
+        import atexit
+        atexit.register(self.salvar_e_fechar_banco)
         
         # Gerenciamento de Nome de Usuário (Perfil)
         if nome_usuario:
@@ -677,19 +691,29 @@ class DevenWealthWindow(QMainWindow):
         dialog = DialogAtualizacao(self.dados_update_disponivel, parent=self)
         dialog.exec()
 
+    def salvar_e_fechar_banco(self):
+        try:
+            if hasattr(self, 'db') and self.db:
+                self.db.fechar()
+            SecurityManager.sanitizar_banco_residual(self.senha_mestra)
+        except Exception as e:
+            print(f"Aviso no encerramento do cofre: {e}")
+
     def closeEvent(self, event):
-        SecurityManager.trancar_cofre(self.senha_mestra)
+        self.salvar_e_fechar_banco()
         event.accept()
 
 class Launcher:
     def __init__(self):
         self.app = QApplication(sys.argv)
+        # Higienização preventiva inicial caso haja arquivo exposto de sessões passadas
+        SecurityManager.sanitizar_banco_residual()
         self.login_window = LoginWindow(self.iniciar_app)
         self.login_window.show()
 
-    def iniciar_app(self, senha, token_brapi=None, nome_usuario=None):
+    def iniciar_app(self, senha, token_brapi=None, nome_usuario=None, dados_db=None):
         self.login_window.close()
-        self.main_window = DevenWealthWindow(senha, token_brapi, nome_usuario)
+        self.main_window = DevenWealthWindow(senha, token_brapi, nome_usuario, dados_db=dados_db)
         self.main_window.show()
 
 if __name__ == "__main__":
