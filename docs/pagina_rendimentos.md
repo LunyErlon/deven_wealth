@@ -37,7 +37,11 @@ Inclui o **Radar Automático de Dividendos**, que realiza o cruzamento de dados 
 - **Formulário de Entrada Manual**:
   - Combo de ativos alimentado exclusivamente pelos ativos presentes em `carteira_atual`.
   - Data de pagamento (`QDateEdit` com calendário).
-  - Tipo de provento ("Rendimento", "Dividendo", "JCP").
+  - Tipo de provento com dados explicativos:
+    - `"Rendimento (FIIs - Isento)"`
+    - `"Dividendo (Ações - Isento)"`
+    - `"JCP (Ações - 17,5% IR Retido)"`: atualizado para a alíquota de 17,5% retida na fonte na legislação brasileira.
+  - **Banner Didático Dinâmico de Tributação**: Cartão com borda temática contextual que ensina ao investidor a regra fiscal e a isenção/tributação do tipo de provento selecionado no momento.
   - Cotas base e valor líquido total.
 - **Feedback Didático ("A Mágica dos Juros Compostos")**:
   - Ao registrar um provento, o método `mostrar_magica_didatica()` calcula:

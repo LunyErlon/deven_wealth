@@ -156,7 +156,7 @@ class DialogRelatorioIRPF(QDialog):
         self.tabela_exclusiva.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.tabela_exclusiva.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         layout_tab_exclusiva.addWidget(self.tabela_exclusiva)
-        self.tabs.addTab(self.tab_exclusiva, "🔒 Tributação Exclusiva (JCP)")
+        self.tabs.addTab(self.tab_exclusiva, "🔒 Tributação Exclusiva (JCP - 17,5% IR)")
 
         layout.addWidget(self.tabs)
 
@@ -291,7 +291,7 @@ class DialogRelatorioIRPF(QDialog):
                 # Código 10 da Receita: Juros sobre Capital Próprio
                 self.tabela_exclusiva.insertRow(idx_exclusivo)
                 cod = "Código 10 (Juros sobre Capital Próprio)"
-                desc = f"JCP recebido de {ativo} no ano de {ano_selecionado}: R$ {total:.2f}"
+                desc = f"JCP recebido de {ativo} no ano de {ano_selecionado} (IRRF 17,5% retido na fonte): R$ {total:.2f}"
                 
                 self.tabela_exclusiva.setItem(idx_exclusivo, 0, QTableWidgetItem(cod))
                 self.tabela_exclusiva.setItem(idx_exclusivo, 1, QTableWidgetItem(ativo))

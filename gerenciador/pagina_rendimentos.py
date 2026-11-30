@@ -250,8 +250,16 @@ class DialogRadarDividendos(QDialog):
 
             # Col 3: Tipo de Provento
             combo_tipo = QComboBox()
-            combo_tipo.addItems(["Rendimento", "Dividendo", "JCP"])
-            combo_tipo.setCurrentText(item.get('tipo_provento', 'Rendimento'))
+            combo_tipo.addItem("Rendimento", "Rendimento")
+            combo_tipo.addItem("Dividendo", "Dividendo")
+            combo_tipo.addItem("JCP (17,5% IR Retido)", "JCP")
+            
+            tipo_item = item.get('tipo_provento', 'Rendimento')
+            idx = combo_tipo.findData(tipo_item)
+            if idx >= 0:
+                combo_tipo.setCurrentIndex(idx)
+            else:
+                combo_tipo.setCurrentText(tipo_item)
             self.tabela.setCellWidget(i, 3, combo_tipo)
 
             # Col 4: Valor por Cota
@@ -347,7 +355,7 @@ class DialogRadarDividendos(QDialog):
 
             ticker_id = meta.get('ticker_id')
             data_str = input_data.date().toString("yyyy-MM-dd")
-            tipo_str = combo_tipo.currentText()
+            tipo_str = combo_tipo.currentData() or combo_tipo.currentText().split()[0]
             cotas = spin_cotas.value()
             valor_cota = float(meta.get('valor_por_cota', 0.0))
             valor_liquido = round(cotas * valor_cota, 2)
@@ -450,7 +458,9 @@ class PaginaRendimentos(QWidget):
         layout_tipo = QVBoxLayout()
         layout_tipo.addWidget(QLabel("Tipo de Provento"))
         self.combo_tipo = QComboBox()
-        self.combo_tipo.addItems(["Rendimento", "Dividendo", "JCP"])
+        self.combo_tipo.addItem("Rendimento (FIIs - Isento)", "Rendimento")
+        self.combo_tipo.addItem("Dividendo (Ações - Isento)", "Dividendo")
+        self.combo_tipo.addItem("JCP (Ações - 17,5% IR Retido)", "JCP")
         self.combo_tipo.setStyleSheet("padding: 5px; font-size: 14px; background-color: #313244; color: #cdd6f4; border: 1px solid #45475a; border-radius: 4px;")
         layout_tipo.addWidget(self.combo_tipo)
         form_layout.addLayout(layout_tipo)
@@ -478,6 +488,13 @@ class PaginaRendimentos(QWidget):
         form_layout.addLayout(layout_valor)
 
         layout.addLayout(form_layout)
+
+        # Banner Didático Informativo sobre Tributação de Proventos
+        self.lbl_dica_tributacao = QLabel()
+        self.lbl_dica_tributacao.setWordWrap(True)
+        layout.addWidget(self.lbl_dica_tributacao)
+        self.combo_tipo.currentIndexChanged.connect(self.atualizar_dica_tributacao)
+        self.atualizar_dica_tributacao()
 
         # Botão Salvar Manual
         self.btn_salvar = QPushButton("Registrar Rendimento")
@@ -575,6 +592,60 @@ class PaginaRendimentos(QWidget):
             
         self.atualizar_historico_e_grafico()
 
+    def atualizar_dica_tributacao(self):
+        tipo = self.combo_tipo.currentData() or "Rendimento"
+        if tipo == "JCP":
+            self.lbl_dica_tributacao.setText(
+                "💡 <b>JCP (Juros sobre Capital Próprio):</b> Tributação exclusiva e definitiva na fonte com a alíquota atualizada de <b>17,5% de IR</b> "
+                "(regra fiscal que elevou a alíquota anterior de 15%). O valor informado aqui deve ser o <b>líquido</b> já creditado na sua conta da corretora."
+            )
+            self.lbl_dica_tributacao.setStyleSheet("""
+                QLabel {
+                    background-color: #181825;
+                    color: #cdd6f4;
+                    padding: 8px 12px;
+                    border-radius: 6px;
+                    border-left: 4px solid #fab387;
+                    font-size: 12px;
+                    margin-top: 5px;
+                    margin-bottom: 5px;
+                }
+            """)
+        elif tipo == "Dividendo":
+            self.lbl_dica_tributacao.setText(
+                "💡 <b>Dividendos de Ações:</b> Proventos distribuídos a partir do lucro contábil das empresas. "
+                "São <b>100% isentos de Imposto de Renda</b> para pessoa física na legislação brasileira."
+            )
+            self.lbl_dica_tributacao.setStyleSheet("""
+                QLabel {
+                    background-color: #181825;
+                    color: #cdd6f4;
+                    padding: 8px 12px;
+                    border-radius: 6px;
+                    border-left: 4px solid #a6e3a1;
+                    font-size: 12px;
+                    margin-top: 5px;
+                    margin-bottom: 5px;
+                }
+            """)
+        else:  # Rendimento
+            self.lbl_dica_tributacao.setText(
+                "💡 <b>Rendimentos de FIIs / Fiagros:</b> Proventos periódicos de aluguel ou títulos imobiliários e do agronegócio. "
+                "São <b>isentos de Imposto de Renda</b> mensal para pessoas físicas na B3."
+            )
+            self.lbl_dica_tributacao.setStyleSheet("""
+                QLabel {
+                    background-color: #181825;
+                    color: #cdd6f4;
+                    padding: 8px 12px;
+                    border-radius: 6px;
+                    border-left: 4px solid #89b4fa;
+                    font-size: 12px;
+                    margin-top: 5px;
+                    margin-bottom: 5px;
+                }
+            """)
+
     def registrar_rendimento(self):
         ticker_id = self.combo_ativo.currentText()
         if not ticker_id:
@@ -582,7 +653,7 @@ class PaginaRendimentos(QWidget):
             return
             
         data = self.date_pagamento.date().toString("yyyy-MM-dd")
-        tipo = self.combo_tipo.currentText()
+        tipo = self.combo_tipo.currentData() or self.combo_tipo.currentText().split()[0]
         cotas = self.spin_cotas.value()
         valor = self.spin_valor.value()
         

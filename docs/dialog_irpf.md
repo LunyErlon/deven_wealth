@@ -42,7 +42,7 @@ O `dialog_irpf.py` implementa a classe `DialogRelatorioIRPF(QDialog)`, um módul
 
 ### 4. Aba 3: 🔒 Rendimentos Sujeitos à Tributação Exclusiva / Definitiva
 - **Código 10 (Juros sobre Capital Próprio - JCP)**:
-  - Agrupa os proventos do tipo JCP, cujo imposto de renda (15%) é retido na fonte pela instituição pagadora.
+  - Agrupa os proventos do tipo JCP, cujo imposto de renda (alíquota atualizada de 17,5% retida na fonte, conforme nova legislação fiscal brasileira) é retido na fonte pela instituição pagadora.
   - Informa o valor líquido total a ser lançado na ficha correspondente do programa da Receita Federal.
 
 ---
