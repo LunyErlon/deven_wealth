@@ -34,3 +34,14 @@ build/
 dist/
 *.spec
 
+# Cofres cifrados e arquivos temporários de persistência
+*.db.enc
+*.db.enc.tmp
+*.enc.tmp
+
+# Artefatos de teste e ferramentas de qualidade
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
