@@ -1,127 +1,159 @@
-# 🪙 Deven Wealth
+# Deven Wealth
 
-> **Gerenciador Pessoal de Finanças e Carteira de Investimentos Offline-First com Princípio de Atrito Positivo e Arquitetura PyQt6.**
+**Aplicação desktop para gestão de finanças pessoais e carteira de investimentos — Python, PyQt6 e SQLite.**
 
-O **Deven Wealth** é uma aplicação desktop desenvolvida em Python e PyQt6 com design moderno baseado na paleta *Catppuccin Mocha*. Foi projetada para fornecer controle patrimonial total, segurança criptográfica e disciplina financeira sem depender de serviços em nuvem de terceiros que expõem seus dados bancários.
+O Deven Wealth reúne controle de despesas e receitas, acompanhamento de carteira, análise de ativos e histórico de rendimentos em uma aplicação desktop com abordagem **offline-first**. O projeto também explora uma etapa de revisão manual para importações financeiras e armazenamento local protegido por criptografia.
 
----
-
-## ✨ Principais Funcionalidades
-
-### 1. 📊 Visão Geral e Carteira de Investimentos
-- **Dashboard Consolidado:** Acompanhamento de patrimônio líquido em tempo real, saldo livre e gráficos de alocação de ativos.
-- **Suporte Multi-Classe:** Ações, Fundos Imobiliários (FIIs), Criptomoedas, Moedas e Renda Fixa.
-- **Preço Médio e Rentabilidade:** Cálculo automatizado de preço médio (PM), saldo investido e saldo atualizado via cotações de mercado.
-- **Metas de Alocação:** Ajuste de metas percentuais por classe de ativos com feedback visual de rebalanceamento.
-
-### 2. 📥 Motor de ETL & "O Purgatório de Transações" (Atrito Positivo)
-- **Extrator Híbrido:** Leitura de extratos bancários e faturas de cartão de crédito em `.csv` e `.ofx` (usando `ofxparse` e `pandas`).
-- **Detecção de Parcelamento Inteligente:** Algoritmo Regex que identifica compras parceladas (ex: `💳 [1/10]`), filtra datas e calcula parcelas pendentes.
-- **O Purgatório:** Tela de triagem intermediária onde os dados não entram direto no banco. O usuário classifica os gastos com categorização em lote (`⚡ Aplicar em Massa`), garantindo controle e consciência sobre cada despesa antes de consolidar.
-- **Batch Processing:** Inserção em milissegundos no SQLite utilizando `executemany`.
-
-### 3. 🎯 Orçamento 50/30/20 & Categorias Dinâmicas
-- **Regra 50/30/20 Flexível:** Definição personalizada de metas orçamentárias (ex: 50% Necessidades, 30% Desejos, 20% Construção de Riqueza) ou metas customizadas (ex: 40/20/40).
-- **Cores Dinâmicas:** Alertas visuais automáticos nos cartões caso os tetos de gastos sejam superados.
-- **Gerenciador de Categorias:** Criação e exclusão dinâmica de categorias amarradas às regras macro do orçamento.
-
-### 4. 🔁 Motor de Contas Recorrentes (Loop Autolimpante)
-- **Detecção Cross-Month:** Varredura automática ao iniciar o mês identificando despesas recorrentes do mês anterior que ainda não foram lançadas.
-- **Pop-up de Confirmação Editável:** Permite ajustar valores de contas variáveis (água, luz) antes de lançar.
-- **Loop Autolimpante:** Desmarcar ou excluir uma conta no pop-up encerra o ciclo de cobrança recorrente sem telas extras burocráticas.
-
-### 5. 🔍 Radar Automático de Dividendos (Bola de Neve)
-- **Rastreador de Proventos:** Integração com Brapi e fallback resiliente com `yfinance` para capturar proventos recentes dos ativos da carteira.
-- **Thread em Segundo Plano:** Execução silenciosa via `QThread` no startup do app, sem congelar a interface.
-- **Atrito da Data-Com:** Pop-up de validação permitindo ajustar a *Quantidade Base de Cotas* recebida antes de gravar na base.
-- **Gráfico Bola de Neve:** Visualização do histórico acumulado de proventos e renda passiva.
-
-### 6. 🔐 Segurança e Criptografia
-- **Zero-Disk-Footprint (SQLite 100% In-Memory):** Enquanto a aplicação está em execução, o banco de dados descriptografado reside exclusivamente na memória RAM, sem gerar arquivos temporários no disco rígido.
-- **Persistência Atômica Contínua:** Toda inserção ou alteração de dados aciona automaticamente a serialização em memória e a gravação atômica criptografada no cofre `deven_wealth.db.enc`, garantindo zero perda de dados e zero exposição mesmo em quedas de energia ou finalização forçada do processo.
-- **Higienização Forense de Inicialização (*Secure Shred*):** Sobrescrita segura (zero-fill + ruído criptográfico) de eventuais arquivos residuais deixados no disco antes de sua exclusão, impedindo recuperação por ferramentas forenses em SSDs/HDDs.
-- **Cofre Criptografado (AES-256 via PBKDF2/Fernet):** Seus dados são salvos em formato encriptado com sua senha-mestra derivada com 480.000 iterações de SHA-256 e Salt aleatório.
-- **Exportação Multiformato:** Exportação segura em `.xlsx` (com 3 abas: "Minha Carteira", "Contas Pessoais" e "Renda Passiva") e backup cifrado `.dwb`.
-
-### 7. 🚀 Notificações de Atualização (Auto-Update Checker)
-- **Verificação Assíncrona Silenciosa:** Consulta em segundo plano as releases oficiais no GitHub sem travar a interface.
-- **Aviso Não-Intrusivo:** Pílula sutil no menu lateral indicando a existência de novas versões com Changelog interativo e link direto para download.
-- **Guia de Releases:** Documentação com o passo a passo completo para lançar novas versões em [docs/update_checker.md](file:///g:/deven_wealth/docs/update_checker.md).
+📄 **[Estudo de caso técnico](https://github.com/LunyErlon/LunyErlon/blob/main/case-studies/deven-wealth.md)** · 👨‍💻 **[Perfil do autor](https://github.com/LunyErlon)**
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## Funcionalidades
+
+### Finanças pessoais
+- Dashboard consolidado de patrimônio, receitas, despesas e saldo.
+- Importação de extratos e faturas nos formatos CSV e OFX.
+- Triagem de transações importadas antes de consolidar os lançamentos.
+- Categorização individual ou em lote.
+- Orçamento baseado na regra 50/30/20, com metas personalizáveis.
+- Gerenciamento de despesas recorrentes.
+
+### Carteira de investimentos
+- Organização de ativos por classe, incluindo ações, FIIs, moedas, criptomoedas e renda fixa.
+- Registro de operações e acompanhamento de quantidade e preço médio.
+- Metas de alocação por classe de ativos.
+- Consulta de dados de mercado através de provedores externos.
+
+### Rendimentos e relatórios
+- Histórico de dividendos e outros proventos.
+- Consulta de rendimentos com Brapi e fallback por yfinance em determinados cenários.
+- Atualizações auxiliares em segundo plano utilizando QThread.
+- Exportação para Excel.
+- Relatório auxiliar para organizar informações relacionadas ao IRPF.
+
+O relatório de IRPF é uma ferramenta de organização de dados e não substitui a conferência das regras, informes e orientações oficiais aplicáveis a cada contribuinte.
+
+---
+
+## Destaques técnicos
+
+### Arquitetura desktop modular
+A interface é construída com PyQt6 e organizada em módulos funcionais para resumo, carteira, análise, finanças, rendimentos e configurações.
+
+### Persistência SQLite em memória
+O `DBManager` utiliza uma conexão SQLite criada com `:memory:`. No fluxo normal de abertura do cofre, os bytes descriptografados são carregados na memória com a API de serialização do SQLite. Operações de escrita são centralizadas e podem utilizar `executemany` para processamento em lote.
+
+### Cofre local criptografado
+O `SecurityManager` deriva uma chave a partir da senha-mestra usando **PBKDF2-HMAC-SHA256**, salt aleatório de 16 bytes e 480.000 iterações. A cifra é aplicada por **Fernet**, que utiliza **AES-128-CBC com autenticação HMAC-SHA256** — não AES-256.
+
+O fluxo normal serializa o banco em memória e grava os bytes cifrados em um arquivo local. A gravação utiliza arquivo temporário, `fsync` e substituição com `os.replace`.
+
+> **Limites de segurança:** o projeto não passou por auditoria independente. Os dados em memória continuam sujeitos aos riscos do sistema operacional e do dispositivo durante a execução. O código mantém métodos legados de compatibilidade que podem gravar uma cópia SQLite descriptografada em disco; esses métodos não fazem parte do fluxo normal de login e devem ser evitados. A rotina de sobrescrita de arquivos residuais é uma medida de melhor esforço e não garante apagamento forense em SSDs, sistemas com snapshots ou dispositivos com wear leveling.
+
+### Integrações externas
+O aplicativo pode consultar Brapi e yfinance para obter dados de mercado e verifica releases do GitHub para avisar sobre atualizações. Portanto, a proposta é offline-first para armazenamento e uso diário, mas algumas funcionalidades dependem de conexão com a internet.
+
+**Nota sobre o token da Brapi:** na implementação atual, algumas chamadas enviam o token como parâmetro de URL. URLs podem ser registradas por proxies, ferramentas de diagnóstico ou logs de rede. Evite compartilhar registros contendo URLs completas e considere migrar para um mecanismo de autenticação por cabeçalho se suportado pelo provedor.
+
+---
+
+## Tecnologias
 
 - **Python 3.12+**
-- **PyQt6:** Interface gráfica desktop e ciclo de eventos
-- **SQLite3:** Banco de dados relacional local offline-first
-- **Pandas & OpenPyXL:** Manipulação de dados e exportação para planilhas
-- **OfxParse:** Parser de extratos bancários Open Financial Exchange
-- **Cryptography:** Derivação de chaves PBKDF2 e cifras simétricas Fernet
-- **YFinance & Requests:** Consulta de cotações e proventos da B3
-- **Matplotlib:** Gráficos patrimoniais integrados ao Qt
+- **PyQt6** e QtAwesome — interface desktop
+- **SQLite3** — persistência local
+- **cryptography** — PBKDF2-HMAC e Fernet
+- **Pandas** e **OfxParse** — importação e tratamento de dados
+- **OpenPyXL** — exportação de planilhas
+- **Matplotlib** — gráficos
+- **Requests**, **Brapi** e **yfinance** — integrações de mercado
+- **QThread** — tarefas em segundo plano
 
 ---
 
-## 🚀 Como Executar
+## Como executar a partir do código-fonte
 
-### 1. Clonar o Repositório
+Requisitos: Python 3.12 ou superior e ambiente desktop compatível com PyQt6.
+
+### 1. Clonar o repositório
+
 ```bash
 git clone https://github.com/LunyErlon/deven_wealth.git
 cd deven_wealth
 ```
 
-### 2. Criar e Ativar o Ambiente Virtual
-```bash
+### 2. Criar e ativar um ambiente virtual
+
+**Windows (PowerShell):**
+```powershell
 python -m venv .venv
-
-# Windows (PowerShell):
 .venv\Scripts\Activate.ps1
+```
 
-# Linux / MacOS:
+**Linux / macOS:**
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 3. Instalar as Dependências
+### 3. Instalar dependências
+
 ```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Iniciar o Aplicativo
+### 4. Executar
+
 ```bash
 python gerenciador/main.py
 ```
 
-No primeiro acesso, o sistema detectará que não há cofre criado e apresentará a tela para você cadastrar sua **Senha-Mestra**. Todas as tabelas e categorias inteligentes padrão serão criadas automaticamente.
+No primeiro uso, a aplicação solicita nome, senha-mestra e token da Brapi para validar o acesso ao serviço de cotações. O token é armazenado nas configurações locais do aplicativo, dentro do banco protegido.
 
 ---
 
-## 📁 Estrutura do Projeto
+## Compilação
 
-```
-DEVEN_WEALTH/
-├── docs/                   # Documentação arquitetural detalhada de cada módulo
+O repositório inclui scripts auxiliares de compilação com PyInstaller:
+
+- Windows: `compilar.ps1` ou `compilar.bat`
+- Linux: `compilar_linux.sh`
+- macOS: `compilar_mac.sh`
+
+Execute o script na plataforma-alvo e valide o artefato gerado nesse sistema. Os scripts são auxiliares de build; não representam certificação, assinatura ou homologação dos binários.
+
+---
+
+## Estrutura do projeto
+
+```text
+deven_wealth/
+├── docs/                    # Documentação dos módulos e decisões técnicas
 ├── gerenciador/
-│   ├── assets/             # Ícones e imagens
-│   ├── componentes.py      # Componentes UI reutilizáveis (PasswordInput, etc.)
-│   ├── db_manager.py       # Camada de persistência SQLite com suporte a Batch
-│   ├── main.py             # Ponto de entrada, navegação e orquestração de threads
-│   ├── market_api.py       # Integrações Brapi e yfinance com cache
-│   ├── pagina_analise.py   # Pesquisa e análise de ativos
-│   ├── pagina_carteira.py  # Gestão de compras, vendas e preço médio
-│   ├── pagina_config.py    # Configurações, metas 50/30/20 e backups
-│   ├── pagina_financas.py  # Livro-caixa, ETL Purgatório e contas recorrentes
-│   ├── pagina_login.py     # Cofre, cadastro de senha-mestra e desbloqueio
-│   ├── pagina_rendimentos.py# Radar de dividendos e gráfico da Bola de Neve
-│   ├── pagina_resumo.py    # Dashboard consolidado de patrimônio
-│   └── security_manager.py # Criptografia AES-256 e hashes de segurança
-├── .gitignore
+│   ├── assets/              # Recursos visuais
+│   ├── componentes.py       # Componentes reutilizáveis da interface
+│   ├── db_manager.py        # Acesso e persistência SQLite
+│   ├── main.py              # Inicialização e orquestração da aplicação
+│   ├── market_api.py        # Integrações com provedores de mercado
+│   ├── pagina_*.py          # Módulos funcionais da interface
+│   ├── security_manager.py  # Cofre criptografado
+│   └── update_checker.py    # Verificação de atualizações
+├── compilar.ps1
+├── compilar_linux.sh
+├── compilar_mac.sh
 ├── requirements.txt
 └── README.md
 ```
 
+## Estado do projeto e validação
+
+O código-fonte e a documentação estão disponíveis publicamente. Este README descreve as funcionalidades identificadas no repositório; não declara que todos os fluxos tenham sido testados em todas as plataformas ou cenários. No momento desta revisão, não identifiquei uma suíte de testes automatizados no repositório.
+
+Contribuições, relatos de bugs e sugestões são bem-vindos por meio das ferramentas do GitHub.
+
 ---
 
-## 📄 Licença
-Desenvolvido por **Luny Erlon** no ecossistema **Deven**.
+**Desenvolvido por Luny Erlon · Ecossistema Deven**
 
+[GitHub](https://github.com/LunyErlon) · [LinkedIn](https://www.linkedin.com/in/lunyerlon-dev/)
