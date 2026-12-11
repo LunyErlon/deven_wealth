@@ -1,5 +1,6 @@
 import os
 import base64
+import re
 import sqlite3
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -21,13 +22,20 @@ class SecurityManager:
 
     @staticmethod
     def validar_senha(senha: str) -> tuple[bool, str]:
+        """Valida os mesmos critérios apresentados pelo formulário de senha."""
         if len(senha) < 8:
             return False, "A senha deve ter no mínimo 8 caracteres."
-        
-        caracteres_especiais = ['!', ';', '@', '#', '$', '%', '&', '*', '_', '-']
-        if not any(char in senha for char in caracteres_especiais):
-            return False, f"A senha deve conter ao menos um caractere especial: {' '.join(caracteres_especiais)}"
-            
+
+        if not re.search(r"[A-Z]", senha):
+            return False, "A senha deve conter pelo menos uma letra maiúscula."
+
+        if not re.search(r"\\d", senha):
+            return False, "A senha deve conter pelo menos um número."
+
+        caracteres_especiais = r"""[!@#$%^&*()_+=\\-{}\\[\\]:;"'<>,.?/\\\\|]"""
+        if not re.search(caracteres_especiais, senha):
+            return False, "A senha deve conter pelo menos um caractere especial."
+
         return True, "Senha válida"
 
     @staticmethod
