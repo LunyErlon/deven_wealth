@@ -371,15 +371,27 @@ class PaginaConfig(QWidget):
             
         msg = "Perfil atualizado com sucesso!"
         if senha:
+            try:
+                # Recriptografa o snapshot atual antes de trocar a senha em memória.
+                SecurityManager.alterar_senha_cofre(self.db.exportar_bytes(), senha)
+            except Exception as e:
+                QMessageBox.critical(
+                    self,
+                    "Erro ao alterar senha",
+                    "Não foi possível recriptografar o banco de dados. "
+                    "A senha anterior continua ativa.\n\n"
+                    f"Detalhes: {e}",
+                )
+                return
+
             msg += "\\n(A senha foi alterada com sucesso.)"
-            sm = SecurityManager()
-            sm.configurar_senha(senha)
-            self.senha_mestra = senha # Atualiza a referência local
-            if hasattr(self.parent(), 'senha_mestra'):
-                self.parent().senha_mestra = senha
+            self.senha_mestra = senha
+            janela_principal = self.window()
+            if hasattr(janela_principal, "senha_mestra"):
+                janela_principal.senha_mestra = senha
             self.input_senha.clear()
             self.input_senha_confirma.clear()
-            
+
         QMessageBox.information(self, "Perfil", msg)
 
     def atualizar_token_api(self):
