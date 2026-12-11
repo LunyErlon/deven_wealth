@@ -3,6 +3,7 @@ import sqlite3
 import pytest
 
 from gerenciador.db_manager import DBManager, ErroPersistencia
+from gerenciador.security_manager import SecurityManager
 
 
 @pytest.fixture
@@ -213,3 +214,41 @@ def test_alteracao_com_persistir_false_fica_pendente_ate_retentativa():
         assert len(snapshots) == 1
     finally:
         manager.fechar()
+
+
+
+def test_persistencia_integrada_com_cofre_criptografado(tmp_path):
+    caminho_cofre = tmp_path / "deven_wealth.db.enc"
+    senha = "SenhaIntegra123!"
+
+    manager = DBManager(
+        fn_persistir=lambda dados: SecurityManager.criptografar_bytes(
+            dados,
+            senha,
+            str(caminho_cofre),
+        )
+    )
+    manager.executar_query(
+        "CREATE TABLE lancamentos (descricao TEXT NOT NULL)"
+    )
+    manager.executar_query(
+        "INSERT INTO lancamentos (descricao) VALUES (?)",
+        ("registro protegido",),
+    )
+    manager.fechar()
+
+    assert caminho_cofre.exists()
+    bytes_restaurados = SecurityManager.descriptografar_em_memoria(
+        senha,
+        str(caminho_cofre),
+    )
+    assert bytes_restaurados
+
+    banco_restaurado = DBManager()
+    try:
+        banco_restaurado.carregar_bytes(bytes_restaurados)
+        assert banco_restaurado.buscar_dados(
+            "SELECT descricao FROM lancamentos"
+        ) == [{"descricao": "registro protegido"}]
+    finally:
+        banco_restaurado.fechar()
