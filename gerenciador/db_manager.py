@@ -1,46 +1,66 @@
 import sqlite3
 import threading
 
+
+class ErroPersistencia(RuntimeError):
+    """Indica que uma alteração em memória não foi gravada no cofre persistente."""
+
+
 class SafeConnection(sqlite3.Connection):
     """
     Subclasse de sqlite3.Connection que protege o banco de dados em memória.
-    Impede que chamadas acidentais a `.close()` (como em pandas.read_sql_query
-    ou blocos try/finally de consultas legadas) fechem e destruam a base em RAM.
+    Impede que chamadas acidentais a .close() fechem e destruam a base em RAM.
     """
+
     def close(self):
-        # Operação no-op intencional para manter o banco vivo em memória
+        # Operação no-op intencional para manter o banco vivo em memória.
         pass
 
     def close_definitivo(self):
         """Fecha fisicamente a conexão com a memória RAM."""
         super().close()
 
+
 class DBManager:
     """
-    Gerenciador de Banco de Dados 100% In-Memory (Zero Disk Footprint).
-    Mantém o SQLite exclusivamente na memória RAM e realiza salvamento
-    atômico criptografado automático no cofre sempre que ocorrem alterações.
+    Gerenciador SQLite em memória com persistência criptografada por callback.
+
+    Falhas na persistência são propagadas como ErroPersistencia. O banco continua
+    aberto e sinaliza que há alterações pendentes, permitindo uma nova tentativa.
     """
+
+    _COMANDOS_QUE_ALTERAM_DADOS = {
+        "INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER"
+    }
+
     def __init__(self, db_name=":memory:", fn_persistir=None):
         self.db_name = db_name
         self._lock = threading.RLock()
         self.fn_persistir = fn_persistir
-        
+        self.persistencia_pendente = False
+        self.ultimo_erro_persistencia = None
+        self._fechado = False
+
         self.conexao_memoria = sqlite3.connect(
             ":memory:",
             check_same_thread=False,
-            factory=SafeConnection
+            factory=SafeConnection,
         )
         self.conexao_memoria.row_factory = sqlite3.Row
         with self._lock:
             self.conexao_memoria.execute("PRAGMA foreign_keys = ON;")
 
+    def _marcar_alteracao_pendente(self):
+        if self.fn_persistir is not None:
+            self.persistencia_pendente = True
+
     def carregar_bytes(self, dados: bytes):
-        """Carrega bytes descompactados/descriptografados diretamente para a RAM."""
-        if not dados or len(dados) == 0:
+        """Carrega bytes descriptografados diretamente para a RAM."""
+        if not dados:
             return
         with self._lock:
             self.conexao_memoria.deserialize(dados)
+            self._marcar_alteracao_pendente()
 
     def exportar_bytes(self) -> bytes:
         """Serializa o estado atual do banco em memória para bytes brutos."""
@@ -48,79 +68,118 @@ class DBManager:
             return self.conexao_memoria.serialize()
 
     def definir_callback_persistir(self, fn_persistir):
-        """Define a função que receberá os bytes serializados para criptografia em disco."""
-        self.fn_persistir = fn_persistir
+        """Define a função que recebe os bytes serializados para gravação."""
+        with self._lock:
+            self.fn_persistir = fn_persistir
+            if fn_persistir is not None:
+                self._marcar_alteracao_pendente()
 
     def persistir(self):
-        """Dispara a persistência atômica criptografada dos dados da memória."""
-        if not self.fn_persistir:
-            return
+        """
+        Persiste o snapshot atual.
+
+        Um callback pode retornar None (sem retorno explícito) ou True em caso
+        de sucesso. Retorno False e exceções indicam falha e são propagados.
+        """
         with self._lock:
+            if self._fechado:
+                raise RuntimeError("Não é possível persistir um banco já fechado.")
+            if self.fn_persistir is None:
+                # Instâncias sem callback são usadas intencionalmente sem disco,
+                # por exemplo, em testes isolados.
+                self.persistencia_pendente = False
+                self.ultimo_erro_persistencia = None
+                return True
+
             try:
                 dados = self.conexao_memoria.serialize()
-                self.fn_persistir(dados)
-            except Exception as e:
-                print(f"Erro ao persistir cofre criptografado: {e}")
+                resultado = self.fn_persistir(dados)
+                if resultado is False:
+                    raise RuntimeError("O callback de persistência retornou False.")
+            except Exception as erro:
+                self.persistencia_pendente = True
+                self.ultimo_erro_persistencia = erro
+                raise ErroPersistencia(
+                    "Não foi possível gravar o banco de dados criptografado. "
+                    "As alterações continuam apenas na memória."
+                ) from erro
+
+            self.persistencia_pendente = False
+            self.ultimo_erro_persistencia = None
+            return True
 
     def conectar(self):
-        """
-        Retorna a conexão ativa em memória com SafeConnection.
-        Qualquer chamada a conexao.close() subsequente será segura e não fechará a RAM.
-        """
+        """Retorna a conexão ativa em memória."""
+        if self._fechado:
+            raise RuntimeError("O banco de dados já foi fechado.")
         return self.conexao_memoria
 
     def executar_query(self, query, parametros=(), persistir=True):
-        """Uso: INSERT, UPDATE, DELETE, DDL. Retorna o ID do último registro inserido."""
+        """Executa uma instrução SQL e retorna o ID do último registro inserido."""
         with self._lock:
             try:
                 cursor = self.conexao_memoria.cursor()
                 cursor.execute(query, parametros)
                 self.conexao_memoria.commit()
                 lastrowid = cursor.lastrowid
-                
-                # Se for uma operação de modificação estrutural ou de dados, persiste
-                cmd = query.strip().split()[0].upper() if query.strip() else ""
-                if persistir and cmd in ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER"):
-                    self.persistir()
-                    
+
+                comando = query.strip().split()[0].upper() if query.strip() else ""
+                if comando in self._COMANDOS_QUE_ALTERAM_DADOS:
+                    self._marcar_alteracao_pendente()
+                    if persistir:
+                        self.persistir()
+
                 return lastrowid
-            except sqlite3.Error as e:
-                print(f"Erro ao executar query: {e}")
+            except sqlite3.Error as erro:
+                print(f"Erro ao executar query: {erro}")
                 self.conexao_memoria.rollback()
-                raise e
+                raise
 
     def executar_query_lote(self, query, lista_parametros, persistir=True):
-        """Uso: Inserções ou atualizações em lote (Batch). Usa executemany em uma única transação rápida."""
+        """Executa inserções ou atualizações em lote em uma única transação."""
         if not lista_parametros:
             return 0
+
         with self._lock:
             try:
                 cursor = self.conexao_memoria.cursor()
                 cursor.executemany(query, lista_parametros)
                 self.conexao_memoria.commit()
                 rowcount = cursor.rowcount
+
+                self._marcar_alteracao_pendente()
                 if persistir:
                     self.persistir()
+
                 return rowcount
-            except sqlite3.Error as e:
-                print(f"Erro ao executar query em lote: {e}")
+            except sqlite3.Error as erro:
+                print(f"Erro ao executar query em lote: {erro}")
                 self.conexao_memoria.rollback()
-                raise e
+                raise
 
     def buscar_dados(self, query, parametros=()):
-        """Uso: SELECT. Retorna uma lista de dicionários com os resultados (opera 100% na RAM)."""
+        """Executa SELECT e retorna os resultados como uma lista de dicionários."""
         with self._lock:
             try:
                 cursor = self.conexao_memoria.cursor()
                 cursor.execute(query, parametros)
                 linhas = cursor.fetchall()
                 return [dict(linha) for linha in linhas]
-            except sqlite3.Error as e:
-                print(f"Erro ao buscar dados: {e}")
+            except sqlite3.Error as erro:
+                print(f"Erro ao buscar dados: {erro}")
                 return []
 
     def fechar(self):
-        """Persiste os dados pendentes e finaliza a conexão em memória."""
+        """
+        Tenta persistir antes de fechar.
+
+        Se a gravação falhar, ErroPersistencia é propagado e a conexão permanece
+        aberta para que o usuário possa corrigir o problema e tentar novamente.
+        """
         with self._lock:
+            if self._fechado:
+                return True
             self.persistir()
             self.conexao_memoria.close_definitivo()
+            self._fechado = True
+            return True
