@@ -3,7 +3,7 @@ from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHB
 from PyQt6.QtCore import Qt
 
 from market_api import MarketAPI 
-from db_manager import DBManager, ErroPersistencia
+from db_manager import DBManager, ErroPersistencia, ErroConsulta
 
 from pagina_resumo import PaginaResumo
 from pagina_carteira import PaginaCarteira
@@ -330,28 +330,30 @@ class DevenWealthWindow(QMainWindow):
             )
         """)
         
-        # Popula os catálogos inteligentes se estiverem vazios
-        try:
-            cats = self.db.buscar_dados("SELECT COUNT(id) as total FROM categorias")
-            if not cats or cats[0]['total'] == 0:
-                padroes = [
-                    ("Salário", "Receita", "Receita"), ("Freelas", "Receita", "Receita"), ("Outros", "Receita", "Receita"),
-                    ("Mercado Básico", "Despesa", "Necessidades"), 
-                    ("Moradia (Aluguel/Condomínio)", "Despesa", "Necessidades"),
-                    ("Contas Fixas (Água/Luz/Internet)", "Despesa", "Necessidades"),
-                    ("Saúde (Plano/Farmácia)", "Despesa", "Necessidades"),
-                    ("Transporte", "Despesa", "Necessidades"),
-                    ("Restaurantes e Delivery", "Despesa", "Desejos"),
-                    ("Assinaturas (Streaming/Jogos)", "Despesa", "Desejos"),
-                    ("Lazer e Passeios", "Despesa", "Desejos"),
-                    ("Compras Pessoais (Roupas/Mimos)", "Despesa", "Desejos"),
-                    ("Aportes em Investimentos", "Despesa", "Construção de Riqueza"),
-                    ("Reserva de Emergência", "Despesa", "Construção de Riqueza")
-                ]
-                for nome, tipo, grupo in padroes:
-                    self.db.executar_query("INSERT INTO categorias (nome, tipo, grupo_regra) VALUES (?, ?, ?)", (nome, tipo, grupo))
-        except Exception as e:
-            pass
+        # Popula os catálogos inteligentes se estiverem vazios.
+        # Erros de consulta ou persistência devem interromper a inicialização,
+        # em vez de deixar o usuário com um banco parcialmente preparado.
+        cats = self.db.buscar_dados("SELECT COUNT(id) as total FROM categorias")
+        if not cats or cats[0]["total"] == 0:
+            padroes = [
+                ("Salário", "Receita", "Receita"), ("Freelas", "Receita", "Receita"), ("Outros", "Receita", "Receita"),
+                ("Mercado Básico", "Despesa", "Necessidades"),
+                ("Moradia (Aluguel/Condomínio)", "Despesa", "Necessidades"),
+                ("Contas Fixas (Água/Luz/Internet)", "Despesa", "Necessidades"),
+                ("Saúde (Plano/Farmácia)", "Despesa", "Necessidades"),
+                ("Transporte", "Despesa", "Necessidades"),
+                ("Restaurantes e Delivery", "Despesa", "Desejos"),
+                ("Assinaturas (Streaming/Jogos)", "Despesa", "Desejos"),
+                ("Lazer e Passeios", "Despesa", "Desejos"),
+                ("Compras Pessoais (Roupas/Mimos)", "Despesa", "Desejos"),
+                ("Aportes em Investimentos", "Despesa", "Construção de Riqueza"),
+                ("Reserva de Emergência", "Despesa", "Construção de Riqueza"),
+            ]
+            for nome, tipo, grupo in padroes:
+                self.db.executar_query(
+                    "INSERT INTO categorias (nome, tipo, grupo_regra) VALUES (?, ?, ?)",
+                    (nome, tipo, grupo),
+                )
 
     def reset_banco_dados(self):
         self.inicializar_banco_dados()
@@ -644,6 +646,14 @@ class DevenWealthWindow(QMainWindow):
             self.worker_radar = WorkerRadarDividendos(self.api, holdings, rendimentos_existentes, parent=self)
             self.worker_radar.dividendos_detectados.connect(self.ao_detectar_dividendos_background)
             self.worker_radar.start()
+        except ErroConsulta as erro:
+            QMessageBox.warning(
+                self,
+                "Falha na consulta do Radar",
+                "Não foi possível consultar os dados locais do radar de dividendos. "
+                "Nenhum registro foi tratado como ausente.\n\n"
+                f"Detalhes: {erro}",
+            )
         except Exception as e:
             print(f"Aviso Radar Background: {e}")
 
@@ -732,6 +742,18 @@ class Launcher:
         self.login_window.show()
 
     def tratar_excecao_nao_tratada(self, tipo, valor, traceback):
+        if isinstance(valor, ErroConsulta):
+            QMessageBox.critical(
+                None,
+                "Falha ao consultar o banco de dados",
+                "A consulta não pôde ser concluída. O aplicativo não considerou "
+                "a falha como uma consulta sem resultados.\n\n"
+                f"Detalhes: {valor}",
+            )
+            if not hasattr(self, "main_window"):
+                self.app.quit()
+            return
+
         if isinstance(valor, ErroPersistencia):
             QMessageBox.critical(
                 None,
