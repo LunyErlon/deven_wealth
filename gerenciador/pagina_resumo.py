@@ -185,12 +185,12 @@ class PaginaResumo(QWidget):
         self.media_aportes = res_media[0]['media'] if res_media and res_media[0]['media'] else 0.0
         
         # 2. Taxa de Poupança (Mês Atual)
-        query_receitas = f"SELECT SUM(t.valor) as rec FROM transacoes t JOIN categorias c ON t.categoria_id = c.id WHERE c.tipo = 'Receita' AND strftime('%Y-%m', t.data) = '{mes_atual}'"
-        res_receitas = self.db.buscar_dados(query_receitas)
+        query_receitas = "SELECT SUM(t.valor) as rec FROM transacoes t JOIN categorias c ON t.categoria_id = c.id WHERE c.tipo = 'Receita' AND strftime('%Y-%m', t.data) = ?"
+        res_receitas = self.db.buscar_dados(query_receitas, (mes_atual,))
         receitas_mes = res_receitas[0]['rec'] if res_receitas and res_receitas[0]['rec'] else 0
         
-        query_aportes = f"SELECT SUM(t.valor) as ap FROM transacoes t JOIN categorias c ON t.categoria_id = c.id WHERE c.grupo_regra = 'Construção de Riqueza' AND strftime('%Y-%m', t.data) = '{mes_atual}'"
-        res_aportes = self.db.buscar_dados(query_aportes)
+        query_aportes = "SELECT SUM(t.valor) as ap FROM transacoes t JOIN categorias c ON t.categoria_id = c.id WHERE c.grupo_regra = 'Construção de Riqueza' AND strftime('%Y-%m', t.data) = ?"
+        res_aportes = self.db.buscar_dados(query_aportes, (mes_atual,))
         aportes_mes = res_aportes[0]['ap'] if res_aportes and res_aportes[0]['ap'] else 0
         
         taxa_poupanca = (aportes_mes / receitas_mes * 100) if receitas_mes > 0 else 0
@@ -199,8 +199,8 @@ class PaginaResumo(QWidget):
         self.card_poupanca.lbl_valor.setStyleSheet(f"color: {cor_taxa}; font-size: 32px; font-weight: bold; margin-top: 5px;")
         
         # 3. Renda Passiva do Mês
-        query_renda = f"SELECT SUM(valor_liquido_total) as renda FROM rendimentos WHERE strftime('%Y-%m', data_pagamento) = '{mes_atual}'"
-        res_renda = self.db.buscar_dados(query_renda)
+        query_renda = "SELECT SUM(valor_liquido_total) as renda FROM rendimentos WHERE strftime('%Y-%m', data_pagamento) = ?"
+        res_renda = self.db.buscar_dados(query_renda, (mes_atual,))
         renda_mes = res_renda[0]['renda'] if res_renda and res_renda[0]['renda'] else 0
         self.card_renda.lbl_valor.setText(f"R$ {renda_mes:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
 
@@ -211,8 +211,8 @@ class PaginaResumo(QWidget):
         self.fig_rosca.clear()
         ax = self.fig_rosca.add_subplot(111)
         
-        query = f"SELECT c.grupo_regra, SUM(t.valor) as total FROM transacoes t JOIN categorias c ON t.categoria_id = c.id WHERE c.tipo = 'Despesa' AND strftime('%Y-%m', t.data) = '{mes_atual}' GROUP BY c.grupo_regra"
-        dados = self.db.buscar_dados(query)
+        query = "SELECT c.grupo_regra, SUM(t.valor) as total FROM transacoes t JOIN categorias c ON t.categoria_id = c.id WHERE c.tipo = 'Despesa' AND strftime('%Y-%m', t.data) = ? GROUP BY c.grupo_regra"
+        dados = self.db.buscar_dados(query, (mes_atual,))
         
         if not dados:
             ax.text(0.5, 0.5, "Sem despesas registradas", color="#8c8e9b", ha="center", va="center", fontsize=12)
