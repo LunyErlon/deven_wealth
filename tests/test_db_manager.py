@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from gerenciador.db_manager import DBManager, ErroPersistencia
+from gerenciador.db_manager import DBManager, ErroPersistencia, ErroConsulta
 from gerenciador.security_manager import SecurityManager
 
 
@@ -272,3 +272,29 @@ def test_nao_permite_remover_callback_com_alteracoes_pendentes():
         assert manager.persistencia_pendente is False
     finally:
         manager.fechar()
+
+
+
+def test_buscar_dados_retorna_lista_vazia_quando_nao_ha_registros(db):
+    db.executar_query(
+        "CREATE TABLE pessoas (nome TEXT NOT NULL)",
+        persistir=False,
+    )
+
+    assert db.buscar_dados("SELECT nome FROM pessoas") == []
+
+
+def test_buscar_dados_propaga_erro_de_tabela_inexistente(db):
+    with pytest.raises(ErroConsulta) as exc_info:
+        db.buscar_dados("SELECT * FROM tabela_que_nao_existe")
+
+    assert isinstance(exc_info.value.__cause__, sqlite3.OperationalError)
+    assert "no such table" in str(exc_info.value).lower()
+    assert db.buscar_dados("SELECT 1 AS banco_ativo") == [{"banco_ativo": 1}]
+
+
+def test_buscar_dados_propaga_erro_de_sintaxe_sql(db):
+    with pytest.raises(ErroConsulta) as exc_info:
+        db.buscar_dados("SELEC nome FROM pessoas")
+
+    assert isinstance(exc_info.value.__cause__, sqlite3.OperationalError)
