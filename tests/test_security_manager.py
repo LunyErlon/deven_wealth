@@ -1,3 +1,5 @@
+import pytest
+
 from gerenciador.security_manager import SecurityManager
 
 
@@ -74,3 +76,47 @@ def test_destruir_arquivo_remove_o_arquivo_de_teste(tmp_path):
     SecurityManager.destruir_arquivo_seguro(str(arquivo))
 
     assert not arquivo.exists()
+
+def test_alterar_senha_recriptografa_cofre(tmp_path):
+    arquivo_cofre = tmp_path / "cofre.enc"
+    dados = b"snapshot sqlite para teste de troca de senha"
+    senha_antiga = "SenhaAntiga123!"
+    senha_nova = "SenhaNova456!"
+
+    SecurityManager.criptografar_bytes(
+        dados,
+        senha_antiga,
+        str(arquivo_cofre),
+    )
+
+    assert SecurityManager.descriptografar_em_memoria(
+        senha_antiga,
+        str(arquivo_cofre),
+    ) == dados
+
+    assert SecurityManager.alterar_senha_cofre(
+        dados,
+        senha_nova,
+        str(arquivo_cofre),
+    ) is True
+
+    assert SecurityManager.descriptografar_em_memoria(
+        senha_nova,
+        str(arquivo_cofre),
+    ) == dados
+    assert SecurityManager.descriptografar_em_memoria(
+        senha_antiga,
+        str(arquivo_cofre),
+    ) is None
+
+
+def test_alterar_senha_rejeita_dados_ou_senha_vazios(tmp_path):
+    arquivo_cofre = tmp_path / "cofre.enc"
+
+    with pytest.raises(ValueError):
+        SecurityManager.alterar_senha_cofre(b"", "SenhaNova456!", str(arquivo_cofre))
+
+    with pytest.raises(ValueError):
+        SecurityManager.alterar_senha_cofre(b"dados", "", str(arquivo_cofre))
+
+    assert not arquivo_cofre.exists()
