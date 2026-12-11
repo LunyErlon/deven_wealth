@@ -1396,14 +1396,14 @@ class PaginaFinancas(QWidget):
             
         self.tabela_financas.setRowCount(0)
         
-        query = f"""
-            SELECT t.id, t.data, t.descricao, t.valor, t.recorrente, c.nome as categoria, c.tipo, c.grupo_regra 
+        query = """
+            SELECT t.id, t.data, t.descricao, t.valor, t.recorrente, c.nome as categoria, c.tipo, c.grupo_regra
             FROM transacoes t
             JOIN categorias c ON t.categoria_id = c.id
-            WHERE t.data LIKE '{mes_selecionado}-%'
+            WHERE t.data LIKE ?
             ORDER BY t.data DESC
         """
-        resultados = self.db.buscar_dados(query)
+        resultados = self.db.buscar_dados(query, (f"{mes_selecionado}-%",))
         
         total_receitas = 0.0
         total_despesas = 0.0
