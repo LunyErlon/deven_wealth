@@ -252,3 +252,23 @@ def test_persistencia_integrada_com_cofre_criptografado(tmp_path):
         ) == [{"descricao": "registro protegido"}]
     finally:
         banco_restaurado.fechar()
+
+
+
+def test_nao_permite_remover_callback_com_alteracoes_pendentes():
+    manager = DBManager(fn_persistir=lambda _dados: True)
+    try:
+        manager.executar_query(
+            "CREATE TABLE registros (valor TEXT NOT NULL)",
+            persistir=False,
+        )
+        assert manager.persistencia_pendente is True
+
+        with pytest.raises(ErroPersistencia):
+            manager.definir_callback_persistir(None)
+
+        assert manager.persistencia_pendente is True
+        assert manager.persistir() is True
+        assert manager.persistencia_pendente is False
+    finally:
+        manager.fechar()
