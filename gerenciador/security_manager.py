@@ -29,11 +29,11 @@ class SecurityManager:
         if not re.search(r"[A-Z]", senha):
             return False, "A senha deve conter pelo menos uma letra maiúscula."
 
-        if not re.search(r"\\d", senha):
+        if not re.search(r"\d", senha):
             return False, "A senha deve conter pelo menos um número."
 
-        caracteres_especiais = r"""[!@#$%^&*()_+=\\-{}\\[\\]:;"'<>,.?/\\\\|]"""
-        if not re.search(caracteres_especiais, senha):
+        caracteres_especiais = """!@#$%^&*()_+=-{}[]:;"'<>,.?/\\|"""
+        if not any(char in senha for char in caracteres_especiais):
             return False, "A senha deve conter pelo menos um caractere especial."
 
         return True, "Senha válida"
