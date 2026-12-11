@@ -43,9 +43,11 @@ Na interface principal, `closeEvent()` exibe um aviso e impede o fechamento da j
 
 - `executar_query(query, parametros=(), persistir=True)`: executa uma instrução e solicita persistência para comandos de alteração reconhecidos.
 - `executar_query_lote()`: utiliza `executemany()`, confirma a transação e solicita uma única persistência após o lote.
-- `buscar_dados()`: executa consultas e retorna os registros como uma lista de dicionários.
+- `buscar_dados()`: executa consultas e retorna os registros como uma lista de dicionários. Uma consulta válida sem correspondências retorna `[]`; uma consulta rejeitada pelo SQLite levanta `ErroConsulta`, preservando a exceção original como causa.
 
-**Limitação conhecida:** `buscar_dados()` ainda retorna uma lista vazia quando ocorre erro SQLite. Isso mantém compatibilidade com as telas atuais, mas pode confundir uma falha de consulta com ausência de registros; esse comportamento permanece como melhoria separada.
+### Tratamento de erros de consulta
+
+Uma consulta SQL inválida não deve ser interpretada como uma consulta sem resultados. `buscar_dados()` propaga `ErroConsulta` quando o SQLite rejeita a instrução; uma consulta válida que retorna zero linhas continua retornando uma lista vazia. O tratamento global da interface apresenta uma mensagem específica para esse erro. Rotinas em segundo plano devem tratar `ErroConsulta` explicitamente.
 
 ## Interligação
 
