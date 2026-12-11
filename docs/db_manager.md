@@ -2,56 +2,50 @@
 
 ## Propósito
 
-A classe `DBManager` é a camada de persistência e acesso a dados do Deven Wealth. No fluxo normal do aplicativo, mantém uma conexão SQLite em memória e solicita a persistência cifrada do banco serializado após operações de escrita.
+A classe `DBManager` é a camada de acesso a dados do Deven Wealth. No fluxo normal do aplicativo, mantém uma conexão SQLite em memória e solicita a persistência criptografada do banco serializado após operações de escrita.
 
----
+## Componentes e métodos
 
-## Como funciona
+### `SafeConnection`
 
-O `DBManager` encapsula o driver `sqlite3` com serialização e desserialização (`serialize` / `deserialize`), padronização dos resultados de consultas e coordenação de acesso com `threading.RLock`.
+- Subclasse de `sqlite3.Connection` que intercepta chamadas a `.close()`.
+- Evita que código legado ou bibliotecas de terceiros encerrem acidentalmente a conexão compartilhada.
+- O encerramento definitivo é feito por `close_definitivo()`.
 
-### Principais componentes e métodos
+### `carregar_bytes()` e `exportar_bytes()`
 
-#### 1. `SafeConnection`
+- `carregar_bytes(dados)`: restaura o conteúdo serializado do SQLite em memória por meio de `deserialize()`.
+- `exportar_bytes()`: serializa o estado atual da conexão em memória para bytes.
 
-- Subclasse de `sqlite3.Connection) que intercepta chamadas a `.close()`.
-- Evita que chamadas de código legado ou bibliotecas de terceiros encerrem acidentalmente a conexão compartilhada.
-- O encerramento definitivo é feito explicitamente por `close_definitivo()`.
-
-#### 2. `carregar_bytes()` e `exportar_bytes()`
-
-- **`carregar_bytes(dados)`:** restaura o conteúdo serializado do SQLite em memória por meio de `deserialize()`.
-- **`exportar_bytes()`:** serializa o estado atual da conexão em memória para bytes.
-
-#### 3. Persistência
+### Persistência e falhas
 
 - `definir_callback_persistir()` registra a função responsável por cifrar e gravar os bytes.
-- `persistir()` serializa a base e chama o callback de persistência.
-- No fluxo principal, o callback utiliza o `SecurityManager` e grava o cofre cifrado por meio de arquivo temporário e substituição com `os.replace`.
+- `persistir()` serializa o banco e chama o callback.
+- No fluxo principal, o callback utiliza `SecurityManager.criptografar_bytes()`, que grava em arquivo temporário e substitui o cofre com `os.replace()`.
 
-A operação reduz o risco de deixar um cofre parcialmente gravado, mas não equivale a uma garantia contra todas as falhas de hardware, sistema de arquivos ou energia. O método atual também registra exceções de persistência no log/saída padrão, sem propagá-las ao chamador; isso deve ser considerado em melhorias futuras.
+O callback pode retornar `None` (quando não retorna valor explicitamente) ou `True` para indicar sucesso. Retorno `False` ou exceção indicam falha.
 
-#### 4. `executar_query(query, parametros=(), persistir=True)`
+Quando ocorre uma falha:
 
-- Executa comandos de leitura ou alteração usando parâmetros fornecidos pelo chamador.
-- Confirma a transação e, para comandos de alteração reconhecidos, solicita a persistência do banco.
-- Em erros SQLite, executa rollback e propaga a exceção.
+1. `DBManager` mantém `persistencia_pendente = True`.
+2. A causa original fica disponível em `ultimo_erro_persistencia`.
+3. O método levanta `ErroPersistencia`, sem marcar a alteração como salva.
+4. A conexão SQLite permanece aberta.
+5. Uma chamada posterior a `persistir()` tenta gravar novamente o snapshot atual.
 
-A parametrização deve ser usada para valores da consulta. Para nomes dinâmicos de tabelas ou colunas, é necessária validação explícita.
+O callback não pode ser removido enquanto houver alterações pendentes. Isso impede que uma falha seja convertida silenciosamente em um estado aparentemente salvo.
 
-#### 5. `executar_query_lote()`
+O método `fechar()` tenta persistir antes de fechar a conexão. Se a gravação falhar, propaga `ErroPersistencia` e mantém a conexão aberta para nova tentativa.
 
-- Utiliza `cursor.executemany()` para executar um conjunto de operações.
-- Confirma a transação e solicita uma única persistência após o lote.
-- É utilizado por fluxos de importação e registros em lote.
+Na interface principal, `closeEvent()` exibe um aviso e impede o fechamento da janela quando a gravação final falha. O aplicativo também possui tratamento global para apresentar falhas de persistência que escapem de outras ações.
 
-#### 6. `buscar_dados()`
+### Consultas e alterações
 
-- Executa consultas SELECT.
-- Retorna os registros como uma lista de dicionários.
-- Consultas de leitura não disparam persistência.
+- `executar_query(query, parametros=(), persistir=True)`: executa uma instrução e solicita persistência para comandos de alteração reconhecidos.
+- `executar_query_lote()`: utiliza `executemany()`, confirma a transação e solicita uma única persistência após o lote.
+- `buscar_dados()`: executa consultas e retorna os registros como uma lista de dicionários.
 
----
+**Limitação conhecida:** `buscar_dados()` ainda retorna uma lista vazia quando ocorre erro SQLite. Isso mantém compatibilidade com as telas atuais, mas pode confundir uma falha de consulta com ausência de registros; esse comportamento permanece como melhoria separada.
 
 ## Interligação
 
@@ -62,4 +56,4 @@ A parametrização deve ser usada para valores da consulta. Para nomes dinâmico
 
 O uso de SQLite em memória no fluxo normal não significa ausência absoluta de dados em disco: o sistema operacional pode utilizar swap, dumps, snapshots e backups. Além disso, o repositório mantém métodos legados no `SecurityManager` que podem materializar o banco descriptografado em disco. Esses métodos devem ser evitados em novos fluxos.
 
-A rotina de sobrescrita de arquivos residuais é best-effort e não garante apagamento físico em SSDs ou sistemas com snapshots.
+A gravação em arquivo temporário seguida de `os.replace()` reduz o risco de deixar o cofre parcialmente gravado, mas não representa garantia contra todas as falhas de hardware, sistema de arquivos ou energia. A rotina de sobrescrita de arquivos residuais também é best-effort e não garante apagamento físico em SSDs ou sistemas com snapshots.
