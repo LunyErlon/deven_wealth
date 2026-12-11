@@ -194,6 +194,26 @@ class SecurityManager:
         SecurityManager.destruir_arquivo_seguro(SecurityManager.DB_PATH)
 
     @staticmethod
+    def alterar_senha_cofre(
+        dados_db: bytes,
+        nova_senha: str,
+        caminho_destino: str = ENC_PATH,
+    ) -> bool:
+        """
+        Recriptografa o snapshot atual do banco usando uma nova senha.
+        O arquivo anterior só é substituído após a gravação criptografada temporária.
+        """
+        if not dados_db:
+            raise ValueError("Não é possível alterar a senha com um snapshot vazio.")
+        if not nova_senha:
+            raise ValueError("A nova senha não pode ser vazia.")
+        return SecurityManager.criptografar_bytes(
+            dados_db,
+            nova_senha,
+            caminho_destino=caminho_destino,
+        )
+
+    @staticmethod
     def trancar_cofre(senha: str):
         """
         Garante que qualquer arquivo residual seja sanitizado e destruído.
