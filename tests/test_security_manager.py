@@ -17,6 +17,24 @@ def test_validar_senha_exige_caractere_especial():
     assert "caractere especial" in mensagem
 
 
+
+def test_validar_senha_exige_letra_maiuscula():
+    valida, mensagem = SecurityManager.validar_senha("senha123!")
+
+    assert valida is False
+    assert "maiúscula" in mensagem
+
+
+def test_validar_senha_exige_numero():
+    valida, mensagem = SecurityManager.validar_senha("SenhaForte!")
+
+    assert valida is False
+    assert "número" in mensagem
+
+
+def test_validar_senha_aceita_caractere_especial_exibido_na_interface():
+    assert SecurityManager.validar_senha("Senha123?") == (True, "Senha válida")
+
 def test_validar_senha_aceita_criterios_atuais():
     assert SecurityManager.validar_senha("Senha123!") == (True, "Senha válida")
 
