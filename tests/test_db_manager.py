@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from gerenciador.db_manager import DBManager
+from gerenciador.db_manager import DBManager, ErroPersistencia
 
 
 @pytest.fixture
@@ -118,3 +118,98 @@ def test_close_da_conexao_nao_fecha_banco_em_memoria(db):
     conexao.close()
 
     assert db.buscar_dados("SELECT 1 AS ativo") == [{"ativo": 1}]
+
+
+def test_falha_de_persistencia_e_sinalizada_e_pode_ser_retentada():
+    def callback_com_falha(_dados):
+        raise OSError("disco indisponível")
+
+    manager = DBManager(fn_persistir=callback_com_falha)
+    try:
+        manager.executar_query(
+            "CREATE TABLE registros (valor TEXT NOT NULL)",
+            persistir=False,
+        )
+
+        with pytest.raises(ErroPersistencia):
+            manager.executar_query(
+                "INSERT INTO registros (valor) VALUES (?)",
+                ("mantido em RAM",),
+            )
+
+        assert manager.persistencia_pendente is True
+        assert manager.buscar_dados("SELECT valor FROM registros") == [
+            {"valor": "mantido em RAM"}
+        ]
+
+        manager.definir_callback_persistir(lambda _dados: True)
+        assert manager.persistir() is True
+        assert manager.persistencia_pendente is False
+        assert manager.ultimo_erro_persistencia is None
+    finally:
+        manager.fechar()
+
+
+def test_callback_que_retorna_false_e_tratado_como_falha():
+    manager = DBManager(fn_persistir=lambda _dados: False)
+    try:
+        manager.executar_query(
+            "CREATE TABLE registros (valor TEXT NOT NULL)",
+            persistir=False,
+        )
+
+        with pytest.raises(ErroPersistencia):
+            manager.executar_query(
+                "INSERT INTO registros (valor) VALUES (?)",
+                ("não confirmado",),
+            )
+
+        assert manager.persistencia_pendente is True
+    finally:
+        manager.definir_callback_persistir(lambda _dados: True)
+        manager.fechar()
+
+
+def test_fechar_nao_descarta_conexao_se_a_persistencia_falhar():
+    manager = DBManager(
+        fn_persistir=lambda _dados: (_ for _ in ()).throw(OSError("falha simulada"))
+    )
+    manager.executar_query(
+        "CREATE TABLE registros (valor TEXT NOT NULL)",
+        persistir=False,
+    )
+
+    with pytest.raises(ErroPersistencia):
+        manager.fechar()
+
+    assert manager.buscar_dados("SELECT 1 AS ativo") == [{"ativo": 1}]
+    assert manager.persistencia_pendente is True
+
+    manager.definir_callback_persistir(lambda _dados: True)
+    assert manager.fechar() is True
+    assert manager.fechar() is True
+
+
+def test_alteracao_com_persistir_false_fica_pendente_ate_retentativa():
+    snapshots = []
+    manager = DBManager(fn_persistir=snapshots.append)
+    try:
+        manager.executar_query(
+            "CREATE TABLE registros (valor TEXT NOT NULL)",
+            persistir=False,
+        )
+        manager.executar_query(
+            "INSERT INTO registros (valor) VALUES (?)",
+            ("pendente",),
+            persistir=False,
+        )
+
+        assert manager.persistencia_pendente is True
+        assert snapshots == []
+
+        manager.persistir()
+
+        assert manager.persistencia_pendente is False
+        assert len(snapshots) == 1
+    finally:
+        manager.fechar()
