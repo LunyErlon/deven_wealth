@@ -1,0 +1,4 @@
+# Dependências mínimas para executar a suíte automatizada.
+# cryptography também faz parte das dependências de runtime do aplicativo.
+pytest>=8.0,<10.0
+cryptography>=43.0.0
