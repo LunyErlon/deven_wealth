@@ -138,3 +138,35 @@ def test_alterar_senha_rejeita_dados_ou_senha_vazios(tmp_path):
         SecurityManager.alterar_senha_cofre(b"dados", "", str(arquivo_cofre))
 
     assert not arquivo_cofre.exists()
+
+
+
+def test_falha_na_substituicao_preserva_cofre_anterior(tmp_path, monkeypatch):
+    arquivo_cofre = tmp_path / "cofre.enc"
+    senha = "SenhaAntiga123!"
+    conteudo_original = b"snapshot original"
+    SecurityManager.criptografar_bytes(
+        conteudo_original,
+        senha,
+        str(arquivo_cofre),
+    )
+    cofre_antes = arquivo_cofre.read_bytes()
+
+    def falhar_replace(_origem, _destino):
+        raise OSError("falha simulada durante substituição")
+
+    monkeypatch.setattr("gerenciador.security_manager.os.replace", falhar_replace)
+
+    with pytest.raises(OSError, match="falha simulada"):
+        SecurityManager.criptografar_bytes(
+            b"novo snapshot",
+            "SenhaNova456!",
+            str(arquivo_cofre),
+        )
+
+    assert arquivo_cofre.read_bytes() == cofre_antes
+    assert not (tmp_path / "cofre.enc.tmp").exists()
+    assert SecurityManager.descriptografar_em_memoria(
+        senha,
+        str(arquivo_cofre),
+    ) == conteudo_original
