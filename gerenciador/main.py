@@ -1,9 +1,9 @@
 import sys
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QStackedWidget
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QStackedWidget, QMessageBox
 from PyQt6.QtCore import Qt
 
 from market_api import MarketAPI 
-from db_manager import DBManager
+from db_manager import DBManager, ErroPersistencia
 
 from pagina_resumo import PaginaResumo
 from pagina_carteira import PaginaCarteira
@@ -50,7 +50,7 @@ class DevenWealthWindow(QMainWindow):
         
         # Registro defensivo no atexit para garantir persistência em encerramento do interpretador
         import atexit
-        atexit.register(self.salvar_e_fechar_banco)
+        atexit.register(self.salvar_ao_sair)
         
         # Gerenciamento de Nome de Usuário (Perfil)
         if nome_usuario:
@@ -692,24 +692,62 @@ class DevenWealthWindow(QMainWindow):
         dialog.exec()
 
     def salvar_e_fechar_banco(self):
+        if hasattr(self, "db") and self.db:
+            self.db.fechar()
+        SecurityManager.sanitizar_banco_residual(self.senha_mestra)
+
+    def salvar_ao_sair(self):
+        """Última tentativa no encerramento do processo, sem ocultar falha no log."""
         try:
-            if hasattr(self, 'db') and self.db:
-                self.db.fechar()
-            SecurityManager.sanitizar_banco_residual(self.senha_mestra)
+            self.salvar_e_fechar_banco()
         except Exception as e:
-            print(f"Aviso no encerramento do cofre: {e}")
+            print(f"ERRO: não foi possível salvar o cofre durante o encerramento: {e}")
 
     def closeEvent(self, event):
-        self.salvar_e_fechar_banco()
+        try:
+            self.salvar_e_fechar_banco()
+        except ErroPersistencia as erro:
+            QMessageBox.critical(
+                self,
+                "Falha ao salvar os dados",
+                "O Deven Wealth não conseguiu gravar o banco criptografado.\n\n"
+                "A janela permanecerá aberta para evitar descartar os dados que "
+                "ainda estão na memória. Verifique o espaço e as permissões do disco "
+                "e tente fechar novamente.\n\n"
+                f"Detalhes: {erro}",
+            )
+            event.ignore()
+            return
+
         event.accept()
 
 class Launcher:
     def __init__(self):
         self.app = QApplication(sys.argv)
+        self._excepthook_original = sys.excepthook
+        sys.excepthook = self.tratar_excecao_nao_tratada
         # Higienização preventiva inicial caso haja arquivo exposto de sessões passadas
         SecurityManager.sanitizar_banco_residual()
         self.login_window = LoginWindow(self.iniciar_app)
         self.login_window.show()
+
+    def tratar_excecao_nao_tratada(self, tipo, valor, traceback):
+        if isinstance(valor, ErroPersistencia):
+            QMessageBox.critical(
+                None,
+                "Falha ao salvar os dados",
+                "A alteração foi aplicada na sessão atual, mas não foi possível "
+                "gravá-la no banco criptografado.\n\n"
+                "Os dados continuam na memória e o aplicativo tentará salvá-los "
+                "novamente na próxima gravação ou ao fechar. Não encerre o processo "
+                "à força.\n\n"
+                f"Detalhes: {valor}",
+            )
+            if not hasattr(self, "main_window"):
+                self.app.quit()
+            return
+
+        self._excepthook_original(tipo, valor, traceback)
 
     def iniciar_app(self, senha, token_brapi=None, nome_usuario=None, dados_db=None):
         self.login_window.close()
