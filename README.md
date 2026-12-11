@@ -53,7 +53,7 @@ O fluxo normal serializa o banco em memória e grava os bytes cifrados em um arq
 ### Integrações externas
 O aplicativo pode consultar Brapi e yfinance para obter dados de mercado e verifica releases do GitHub para avisar sobre atualizações. Portanto, a proposta é offline-first para armazenamento e uso diário, mas algumas funcionalidades dependem de conexão com a internet.
 
-**Nota sobre o token da Brapi:** na implementação atual, algumas chamadas enviam o token como parâmetro de URL. URLs podem ser registradas por proxies, ferramentas de diagnóstico ou logs de rede. Evite compartilhar registros contendo URLs completas e considere migrar para um mecanismo de autenticação por cabeçalho se suportado pelo provedor.
+**Autenticação na Brapi:** o token configurado pelo usuário é enviado via cabeçalho HTTP `Authorization: Bearer`, evitando sua exposição em parâmetros de URL (*query strings*). Ainda assim, evite compartilhar dumps de tráfego, cabeçalhos HTTP ou capturas de depuração.
 
 ---
 
@@ -129,26 +129,40 @@ Execute o script na plataforma-alvo e valide o artefato gerado nesse sistema. Os
 
 ```text
 deven_wealth/
+├── .github/workflows/       # Pipelines de CI (testes) e builds multiplataforma
 ├── docs/                    # Documentação dos módulos e decisões técnicas
 ├── gerenciador/
 │   ├── assets/              # Recursos visuais
 │   ├── componentes.py       # Componentes reutilizáveis da interface
-│   ├── db_manager.py        # Acesso e persistência SQLite
+│   ├── db_manager.py        # Acesso e persistência SQLite em memória
+│   ├── dialog_irpf.py       # Relatório auxiliar anual para IRPF
 │   ├── main.py              # Inicialização e orquestração da aplicação
 │   ├── market_api.py        # Integrações com provedores de mercado
 │   ├── pagina_*.py          # Módulos funcionais da interface
-│   ├── security_manager.py  # Cofre criptografado
+│   ├── security_manager.py  # Cofre criptografado e validação de senha
 │   └── update_checker.py    # Verificação de atualizações
+├── tests/                   # Suíte automatizada (pytest) de persistência e segurança
 ├── compilar.ps1
 ├── compilar_linux.sh
 ├── compilar_mac.sh
 ├── requirements.txt
+├── requirements-test.txt
 └── README.md
 ```
 
-## Estado do projeto e validação
+## Testes automatizados e validação
 
-O código-fonte e a documentação estão disponíveis publicamente. Este README descreve as funcionalidades identificadas no repositório; não declara que todos os fluxos tenham sido testados em todas as plataformas ou cenários. No momento desta revisão, não identifiquei uma suíte de testes automatizados no repositório.
+O repositório conta com suíte automatizada em `tests/` (executada em `push` e `pull_request` via GitHub Actions em `.github/workflows/tests.yml`), cobrindo `DBManager` e `SecurityManager`: derivação e validação de senha, cifra/decifra em memória, rotação de senha, preservação do cofre em falha de substituição atômica, restauração com rollback e propagação explícita de erros de consulta e persistência.
+
+Para executar localmente:
+
+```bash
+pip install -r requirements-test.txt
+python -m compileall -q gerenciador tests
+python -m pytest -q
+```
+
+Esta suíte foca nas camadas de persistência e segurança; os fluxos de interface gráfica (PyQt6) e integrações externas ainda dependem de validação manual.
 
 Contribuições, relatos de bugs e sugestões são bem-vindos por meio das ferramentas do GitHub.
 

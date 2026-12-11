@@ -12,9 +12,10 @@ A classe `DBManager` é a camada de acesso a dados do Deven Wealth. No fluxo nor
 - Evita que código legado ou bibliotecas de terceiros encerrem acidentalmente a conexão compartilhada.
 - O encerramento definitivo é feito por `close_definitivo()`.
 
-### `carregar_bytes()` e `exportar_bytes()`
+### `carregar_bytes()`, `restaurar_snapshot()` e `exportar_bytes()`
 
-- `carregar_bytes(dados)`: restaura o conteúdo serializado do SQLite em memória por meio de `deserialize()`.
+- `carregar_bytes(dados, marcar_pendente=True)`: restaura o conteúdo serializado do SQLite em memória por meio de `deserialize()`. Na abertura inicial do cofre já existente, usa `marcar_pendente=False` para evitar gravações desnecessárias no startup.
+- `validar_snapshot_sqlite(dados)` e `restaurar_snapshot(dados, persistir=True)`: validam o binário SQLite em uma conexão isolada (`PRAGMA quick_check`) antes de substituir o banco em RAM; se o arquivo for inválido ou a persistência falhar, executam rollback automático preservando o estado anterior intacto.
 - `exportar_bytes()`: serializa o estado atual da conexão em memória para bytes.
 
 ### Persistência e falhas

@@ -24,6 +24,12 @@ class MarketAPI:
         else:
             return self._buscar_no_yfinance(ticker)
 
+    def _headers_brapi(self):
+        """Envia o token da Brapi no cabeçalho Authorization, evitando exposição em query strings."""
+        if not self.token_brapi:
+            return {}
+        return {"Authorization": f"Bearer {self.token_brapi}"}
+
     def _buscar_hibrido(self, ticker_limpo, ticker_original):
         """Tenta buscar na Brapi e completa com o yfinance se faltar algo."""
         dados_finais = {
@@ -37,8 +43,8 @@ class MarketAPI:
 
         # 1. Tenta a Brapi primeiro
         try:
-            url = f"{self.url_base_brapi}/{ticker_limpo}?token={self.token_brapi}"
-            resposta = requests.get(url)
+            url = f"{self.url_base_brapi}/{ticker_limpo}"
+            resposta = requests.get(url, headers=self._headers_brapi(), timeout=10)
             dados_brapi = resposta.json()
             
             if "results" in dados_brapi:
@@ -125,8 +131,13 @@ class MarketAPI:
 
         if tickers_limpos:
             try:
-                url = f"{self.url_base_brapi}/{tickers_brapi_str}?token={self.token_brapi}&dividends=true"
-                resp = requests.get(url, timeout=10)
+                url = f"{self.url_base_brapi}/{tickers_brapi_str}"
+                resp = requests.get(
+                    url,
+                    params={"dividends": "true"},
+                    headers=self._headers_brapi(),
+                    timeout=10,
+                )
                 if resp.status_code == 200:
                     data = resp.json()
                     results = data.get("results", [])

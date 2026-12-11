@@ -58,13 +58,67 @@ class DBManager:
         if self.fn_persistir is not None:
             self.persistencia_pendente = True
 
-    def carregar_bytes(self, dados: bytes):
+    def carregar_bytes(self, dados: bytes, marcar_pendente: bool = True):
         """Carrega bytes descriptografados diretamente para a RAM."""
         if not dados:
             return
         with self._lock:
             self.conexao_memoria.deserialize(dados)
-            self._marcar_alteracao_pendente()
+            if marcar_pendente:
+                self._marcar_alteracao_pendente()
+
+    @staticmethod
+    def validar_snapshot_sqlite(dados: bytes) -> bool:
+        """Valida em memória isolada se os bytes representam um banco SQLite íntegro."""
+        if not dados or not dados.startswith(b"SQLite format 3\x00"):
+            return False
+        conexao_teste = sqlite3.connect(":memory:")
+        try:
+            conexao_teste.deserialize(dados)
+            resultado = conexao_teste.execute("PRAGMA quick_check").fetchone()
+            return bool(resultado and resultado[0] == "ok")
+        except sqlite3.Error:
+            return False
+        finally:
+            conexao_teste.close()
+
+    def restaurar_snapshot(self, dados: bytes, persistir: bool = True):
+        """
+        Valida e restaura um snapshot SQLite em memória de forma segura.
+
+        Se os bytes forem inválidos ou se a persistência falhar, o banco anterior
+        em memória é preservado intacto (rollback automático).
+        """
+        if not self.validar_snapshot_sqlite(dados):
+            raise ValueError("Os dados fornecidos não representam um banco SQLite válido.")
+
+        with self._lock:
+            if self._fechado:
+                raise RuntimeError("Não é possível restaurar um banco já fechado.")
+
+            snapshot_anterior = self.conexao_memoria.serialize()
+            pendencia_anterior = self.persistencia_pendente
+            erro_anterior = self.ultimo_erro_persistencia
+
+            try:
+                self.conexao_memoria.deserialize(dados)
+                self._marcar_alteracao_pendente()
+                if persistir:
+                    self.persistir()
+            except Exception:
+                self.conexao_memoria.deserialize(snapshot_anterior)
+                self.persistencia_pendente = pendencia_anterior
+                self.ultimo_erro_persistencia = erro_anterior
+                raise
+
+    def confirmar_persistencia_externa(self):
+        """
+        Sincroniza o estado após uma gravação externa confirmada do snapshot atual
+        (por exemplo, durante a rotação da senha-mestra).
+        """
+        with self._lock:
+            self.persistencia_pendente = False
+            self.ultimo_erro_persistencia = None
 
     def exportar_bytes(self) -> bytes:
         """Serializa o estado atual do banco em memória para bytes brutos."""

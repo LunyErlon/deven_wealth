@@ -138,9 +138,13 @@ class LoginWindow(QWidget):
             QMessageBox.warning(self, "Aviso", msg)
             return
 
-        # Valida token Brapi
+        # Valida token Brapi via cabeçalho Authorization (sem expor o segredo na URL)
         try:
-            resp = requests.get(f"https://brapi.dev/api/quote/PETR4?token={token}")
+            resp = requests.get(
+                "https://brapi.dev/api/quote/PETR4",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=10,
+            )
             if resp.status_code != 200:
                 QMessageBox.critical(self, "Erro na Brapi", "O Token fornecido é inválido ou expirou.")
                 return

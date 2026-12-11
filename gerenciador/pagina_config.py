@@ -350,8 +350,8 @@ class PaginaConfig(QWidget):
     def salvar_perfil(self):
         nome = self.input_nome.text().strip()
         email = self.input_email.text().strip()
-        senha = self.input_senha.text().strip()
-        senha_confirma = self.input_senha_confirma.text().strip()
+        senha = self.input_senha.text()
+        senha_confirma = self.input_senha_confirma.text()
         
         from security_manager import SecurityManager
         
@@ -384,7 +384,8 @@ class PaginaConfig(QWidget):
                 )
                 return
 
-            msg += "\\n(A senha foi alterada com sucesso.)"
+            self.db.confirmar_persistencia_externa()
+            msg += "\n(A senha foi alterada com sucesso.)"
             self.senha_mestra = senha
             janela_principal = self.window()
             if hasattr(janela_principal, "senha_mestra"):
@@ -397,8 +398,16 @@ class PaginaConfig(QWidget):
     def atualizar_token_api(self):
         novo_token = self.input_token.text().strip()
         if novo_token:
+            self.db.executar_query(
+                "INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES (?, ?)",
+                ("token_brapi", novo_token),
+            )
             self.api.token_brapi = novo_token
-            QMessageBox.information(self, "Sucesso", "Token atualizado com sucesso!\\nAs próximas consultas já usarão esta chave.")
+            QMessageBox.information(
+                self,
+                "Sucesso",
+                "Token atualizado e salvo com sucesso!\nAs próximas consultas já usarão esta chave.",
+            )
         else:
             QMessageBox.warning(self, "Aviso", "O token não pode ficar vazio.")
 
@@ -529,7 +538,7 @@ class PaginaConfig(QWidget):
         if not ok or not senha_backup: return
         
         from security_manager import SecurityManager
-        import sys
+        from PyQt6.QtWidgets import QApplication
         
         try:
             dados_descriptografados = SecurityManager.descriptografar_em_memoria(senha_backup, caminho_enc=caminho)
@@ -537,13 +546,18 @@ class PaginaConfig(QWidget):
                 QMessageBox.critical(self, "Erro", "Senha incorreta ou arquivo de backup corrompido.")
                 return
                 
-            # Carrega diretamente na memória RAM
-            self.db.carregar_bytes(dados_descriptografados)
-            # Persiste de volta no cofre criptografado com a senha atual
-            self.db.persistir()
+            # Valida o snapshot SQLite, carrega em RAM e persiste atomicamente com rollback se falhar
+            self.db.restaurar_snapshot(dados_descriptografados, persistir=True)
             
-            QMessageBox.information(self, "Importação Concluída", "Banco de dados restaurado com sucesso!\\nO aplicativo será encerrado para aplicar as mudanças.")
-            sys.exit(0)
+            QMessageBox.information(
+                self,
+                "Importação Concluída",
+                "Banco de dados restaurado com sucesso!\nO aplicativo será encerrado para aplicar as mudanças.",
+            )
+            self.db.fechar()
+            app = QApplication.instance()
+            if app:
+                app.quit()
             
         except Exception as e:
             QMessageBox.critical(self, "Erro", f"Falha na importação: {e}")
@@ -551,16 +565,17 @@ class PaginaConfig(QWidget):
     def zerar_banco_dados(self):
         resposta = QMessageBox.warning(
             self, "ATENÇÃO MÁXIMA", 
-            "Isso apagará TODO o seu histórico de investimentos e finanças pessoais.\\nEsta ação é irreversível. Deseja continuar?",
+            "Isso apagará TODO o seu histórico de investimentos e finanças pessoais.\nEsta ação é irreversível. Deseja continuar?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         
         if resposta == QMessageBox.StandardButton.Yes:
-            self.db.executar_query("DELETE FROM transacoes")
-            self.db.executar_query("DELETE FROM categorias")
-            self.db.executar_query("DELETE FROM carteira_atual")
-            self.db.executar_query("DELETE FROM cache_mercado")
-            self.db.executar_query("DELETE FROM ativos_catalogo")
+            self.db.executar_query("DELETE FROM transacoes", persistir=False)
+            self.db.executar_query("DELETE FROM categorias", persistir=False)
+            self.db.executar_query("DELETE FROM rendimentos", persistir=False)
+            self.db.executar_query("DELETE FROM carteira_atual", persistir=False)
+            self.db.executar_query("DELETE FROM cache_mercado", persistir=False)
+            self.db.executar_query("DELETE FROM ativos_catalogo", persistir=True)
             
             if self.fn_reset_db:
                 self.fn_reset_db()

@@ -41,7 +41,7 @@ class DevenWealthWindow(QMainWindow):
             fn_persistir=lambda dados: SecurityManager.criptografar_bytes(dados, self.senha_mestra)
         )
         if dados_db:
-            self.db.carregar_bytes(dados_db)
+            self.db.carregar_bytes(dados_db, marcar_pendente=False)
 
         self.inicializar_banco_dados()
         
@@ -248,20 +248,39 @@ class DevenWealthWindow(QMainWindow):
             btn.style().polish(btn)
 
     def inicializar_banco_dados(self):
-        """Garante que TODAS as tabelas do Deven Wealth existam no SQLite."""
+        """Garante que TODAS as tabelas do Deven Wealth existam no SQLite com persistência consolidada."""
+        pendencia_previa = self.db.persistencia_pendente
+        tabelas_existentes = {
+            row["name"]
+            for row in self.db.buscar_dados(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        tabelas_esperadas = {
+            "categorias",
+            "transacoes",
+            "ativos_catalogo",
+            "cache_mercado",
+            "carteira_atual",
+            "rendimentos",
+            "configuracoes",
+        }
+        houve_alteracao = not tabelas_esperadas.issubset(tabelas_existentes)
+
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS categorias (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nome TEXT NOT NULL,
                 tipo TEXT NOT NULL
             )
-        """)
+        """, persistir=False)
         
         # Migração: Adiciona a nova coluna se não existir
         cols = self.db.buscar_dados("PRAGMA table_info(categorias)")
         col_names = [col['name'] for col in cols] if cols else []
         if 'grupo_regra' not in col_names:
-            self.db.executar_query("ALTER TABLE categorias ADD COLUMN grupo_regra TEXT DEFAULT 'Sem Grupo'")
+            self.db.executar_query("ALTER TABLE categorias ADD COLUMN grupo_regra TEXT DEFAULT 'Sem Grupo'", persistir=False)
+            houve_alteracao = True
 
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS transacoes (
@@ -274,25 +293,29 @@ class DevenWealthWindow(QMainWindow):
                 recorrente INTEGER DEFAULT 0,
                 FOREIGN KEY(categoria_id) REFERENCES categorias(id)
             )
-        """)
+        """, persistir=False)
 
         # Migração: Adiciona a coluna recorrente na tabela transacoes se não existir
         cols_trans = self.db.buscar_dados("PRAGMA table_info(transacoes)")
         col_names_trans = [col['name'] for col in cols_trans] if cols_trans else []
         if 'recorrente' not in col_names_trans:
-            self.db.executar_query("ALTER TABLE transacoes ADD COLUMN recorrente INTEGER DEFAULT 0")
+            self.db.executar_query("ALTER TABLE transacoes ADD COLUMN recorrente INTEGER DEFAULT 0", persistir=False)
+            houve_alteracao = True
+
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS ativos_catalogo (
                 ticker TEXT PRIMARY KEY,
                 classe TEXT,
                 setor TEXT
             )
-        """)
+        """, persistir=False)
         
         cols_cat = self.db.buscar_dados("PRAGMA table_info(ativos_catalogo)")
         col_names_cat = [col['name'] for col in cols_cat] if cols_cat else []
         if 'preco_teto' not in col_names_cat:
-            self.db.executar_query("ALTER TABLE ativos_catalogo ADD COLUMN preco_teto REAL DEFAULT 0.0")
+            self.db.executar_query("ALTER TABLE ativos_catalogo ADD COLUMN preco_teto REAL DEFAULT 0.0", persistir=False)
+            houve_alteracao = True
+
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS cache_mercado (
                 ticker_id TEXT PRIMARY KEY,
@@ -303,7 +326,7 @@ class DevenWealthWindow(QMainWindow):
                 p_l REAL,
                 FOREIGN KEY(ticker_id) REFERENCES ativos_catalogo(ticker)
             )
-        """)
+        """, persistir=False)
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS carteira_atual (
                 ticker_id TEXT PRIMARY KEY,
@@ -311,7 +334,7 @@ class DevenWealthWindow(QMainWindow):
                 preco_medio REAL,
                 FOREIGN KEY(ticker_id) REFERENCES ativos_catalogo(ticker)
             )
-        """)
+        """, persistir=False)
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS rendimentos (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -322,13 +345,13 @@ class DevenWealthWindow(QMainWindow):
                 valor_liquido_total REAL NOT NULL,
                 FOREIGN KEY(ticker_id) REFERENCES ativos_catalogo(ticker)
             )
-        """)
+        """, persistir=False)
         self.db.executar_query("""
             CREATE TABLE IF NOT EXISTS configuracoes (
                 chave TEXT PRIMARY KEY,
                 valor TEXT
             )
-        """)
+        """, persistir=False)
         
         # Popula os catálogos inteligentes se estiverem vazios.
         # Erros de consulta ou persistência devem interromper a inicialização,
@@ -349,11 +372,18 @@ class DevenWealthWindow(QMainWindow):
                 ("Aportes em Investimentos", "Despesa", "Construção de Riqueza"),
                 ("Reserva de Emergência", "Despesa", "Construção de Riqueza"),
             ]
-            for nome, tipo, grupo in padroes:
-                self.db.executar_query(
-                    "INSERT INTO categorias (nome, tipo, grupo_regra) VALUES (?, ?, ?)",
-                    (nome, tipo, grupo),
-                )
+            self.db.executar_query_lote(
+                "INSERT INTO categorias (nome, tipo, grupo_regra) VALUES (?, ?, ?)",
+                padroes,
+                persistir=False,
+            )
+            houve_alteracao = True
+
+        if houve_alteracao:
+            self.db.persistir()
+        elif not pendencia_previa:
+            # Nenhuma alteração estrutural ou de dados ocorreu (e não havia pendência anterior)
+            self.db.confirmar_persistencia_externa()
 
     def reset_banco_dados(self):
         self.inicializar_banco_dados()

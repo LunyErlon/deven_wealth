@@ -66,7 +66,7 @@ No primeiro uso, a tela solicita nome, senha-mestra e token da Brapi. O token é
 
 ### Observação sobre o token
 
-A implementação atual inclui o token da Brapi como parâmetro de URL em chamadas HTTP. URLs podem ser armazenadas em logs de servidores, proxies ou ferramentas de diagnóstico. Evite compartilhar logs ou capturas que contenham URLs completas. Uma melhoria recomendada é utilizar um cabeçalho de autenticação, caso suportado pelo provedor.
+As chamadas à Brapi enviam o token no cabeçalho HTTP `Authorization: Bearer`, evitando sua exposição em parâmetros de URL (*query strings*). Ainda assim, evite compartilhar dumps de rede, cabeçalhos HTTP completos ou logs de depuração.
 
 As consultas de mercado enviam identificadores de ativos aos provedores externos. O verificador de atualizações consulta o GitHub. Assim, o projeto é **offline-first, não totalmente offline**: os dados financeiros locais permanecem no armazenamento local do aplicativo, mas recursos externos transmitem as informações estritamente necessárias às consultas.
 
@@ -85,10 +85,9 @@ As consultas de mercado enviam identificadores de ativos aos provedores externos
 
 ## 6. Melhorias técnicas recomendadas
 
-- Adicionar testes automatizados de derivação de chave, cifra/decifra, recuperação de cofre e persistência após interrupções.
+- Expandir a suíte de testes automatizados (`tests/`, atualmente focada em `DBManager` e `SecurityManager`) para cobrir fluxos de interface, backup e integrações com mocks.
 - Descontinuar os métodos legados que materializam o banco descriptografado em disco.
-- Revisar a passagem do token da Brapi para evitar seu uso em query strings, se o provedor permitir autenticação por cabeçalho.
-- Definir política documentada de backup, recuperação e rotação de senha.
+- Exigir confirmação da senha atual antes de permitir a rotação da senha-mestra nas configurações.
 - Revisar logs e mensagens de erro para impedir exposição de dados ou tokens.
 - Avaliar mecanismos de proteção de memória e do processo compatíveis com os sistemas suportados.
 

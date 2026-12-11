@@ -482,14 +482,15 @@ class PaginaCarteira(QWidget):
         # Pergunta de confirmação para evitar cliques acidentais
         resposta = QMessageBox.question(
             self, "Confirmar Exclusão", 
-            f"Tem certeza que deseja remover o ativo {ticker} do seu catálogo?\nIsso apagará o histórico de preço médio dele.",
+            f"Tem certeza que deseja remover o ativo {ticker} do seu catálogo?\nIsso apagará o histórico de preço médio e os rendimentos vinculados a ele.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         
         if resposta == QMessageBox.StandardButton.Yes:
-            self.db.executar_query("DELETE FROM carteira_atual WHERE ticker_id = ?", (ticker,))
-            self.db.executar_query("DELETE FROM cache_mercado WHERE ticker_id = ?", (ticker,))
-            self.db.executar_query("DELETE FROM ativos_catalogo WHERE ticker = ?", (ticker,))
+            self.db.executar_query("DELETE FROM rendimentos WHERE ticker_id = ?", (ticker,), persistir=False)
+            self.db.executar_query("DELETE FROM carteira_atual WHERE ticker_id = ?", (ticker,), persistir=False)
+            self.db.executar_query("DELETE FROM cache_mercado WHERE ticker_id = ?", (ticker,), persistir=False)
+            self.db.executar_query("DELETE FROM ativos_catalogo WHERE ticker = ?", (ticker,), persistir=True)
             self.carregar_dados() # Recarrega a tabela e atualiza os gráficos!
             if self.fn_atualizar_resumo:
                 self.fn_atualizar_resumo()
