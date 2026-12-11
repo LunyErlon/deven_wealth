@@ -92,7 +92,7 @@ class DialogoRebalanceamento(QDialog):
             spin.setSuffix("%")
             spin.setStyleSheet("background-color: #313244; color: #cdd6f4; font-weight: bold; padding: 4px;")
             
-            res_alvo = self.db.buscar_dados(f"SELECT valor FROM configuracoes WHERE chave='alvo_classe_{c}'")
+            res_alvo = self.db.buscar_dados("SELECT valor FROM configuracoes WHERE chave = ?", (f"alvo_classe_{c}",))
             if res_alvo:
                 spin.setValue(float(res_alvo[0]['valor']))
             else:
