@@ -70,6 +70,10 @@ class DBManager:
     def definir_callback_persistir(self, fn_persistir):
         """Define a função que recebe os bytes serializados para gravação."""
         with self._lock:
+            if fn_persistir is None and self.persistencia_pendente:
+                raise ErroPersistencia(
+                    "Não é possível remover o callback enquanto há alterações pendentes."
+                )
             self.fn_persistir = fn_persistir
             if fn_persistir is not None:
                 self._marcar_alteracao_pendente()
@@ -85,9 +89,13 @@ class DBManager:
             if self._fechado:
                 raise RuntimeError("Não é possível persistir um banco já fechado.")
             if self.fn_persistir is None:
-                # Instâncias sem callback são usadas intencionalmente sem disco,
-                # por exemplo, em testes isolados.
-                self.persistencia_pendente = False
+                # Instâncias sem callback são válidas quando não há escrita pendente.
+                if self.persistencia_pendente:
+                    erro = RuntimeError("Callback de persistência não definido.")
+                    self.ultimo_erro_persistencia = erro
+                    raise ErroPersistencia(
+                        "Há alterações pendentes, mas nenhum callback de persistência está definido."
+                    ) from erro
                 self.ultimo_erro_persistencia = None
                 return True
 
