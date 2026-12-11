@@ -6,6 +6,10 @@ class ErroPersistencia(RuntimeError):
     """Indica que uma alteração em memória não foi gravada no cofre persistente."""
 
 
+class ErroConsulta(RuntimeError):
+    """Indica que uma consulta SQL falhou, em vez de retornar zero registros."""
+
+
 class SafeConnection(sqlite3.Connection):
     """
     Subclasse de sqlite3.Connection que protege o banco de dados em memória.
@@ -166,7 +170,13 @@ class DBManager:
                 raise
 
     def buscar_dados(self, query, parametros=()):
-        """Executa SELECT e retorna os resultados como uma lista de dicionários."""
+        """
+        Executa uma consulta e retorna os resultados como lista de dicionários.
+
+        Uma consulta válida sem correspondências retorna []. Erros SQL são
+        propagados como ErroConsulta para não serem confundidos com ausência
+        de registros.
+        """
         with self._lock:
             try:
                 cursor = self.conexao_memoria.cursor()
@@ -174,8 +184,9 @@ class DBManager:
                 linhas = cursor.fetchall()
                 return [dict(linha) for linha in linhas]
             except sqlite3.Error as erro:
-                print(f"Erro ao buscar dados: {erro}")
-                return []
+                raise ErroConsulta(
+                    f"Falha ao consultar o banco de dados: {erro}"
+                ) from erro
 
     def fechar(self):
         """
